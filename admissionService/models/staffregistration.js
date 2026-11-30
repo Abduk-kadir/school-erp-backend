@@ -55,7 +55,8 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: false
       },
       staff_photo: DataTypes.STRING,
-      staff_sig_photo: DataTypes.STRING
+      staff_sig_photo: DataTypes.STRING,
+      rfid: DataTypes.STRING
     },
     {
       sequelize,

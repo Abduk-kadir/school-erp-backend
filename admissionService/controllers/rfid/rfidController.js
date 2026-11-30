@@ -9,6 +9,7 @@ const {
   NotMatchedRfid,
   RfidUnknown,
   InOutAttendance,
+  StaffInAndOutAttendance,
   studentFcmtoken,
   sequelize,
   batchmaster,
@@ -278,6 +279,71 @@ async function upsertAttendanceAndCollectNotify2(punch, student) {
   return { notifyJobs, punchedAt };
 }
 
+async function upsertAttendanceAndCollectNotify2forStaff(punch, staff) {
+  const { attendanceDate, punchTime, machineId, punchedAt } = punch;
+  const row = await StaffInAndOutAttendance.findOne({
+    where: { staff_id: staff.id, attendance_date: attendanceDate },
+  });
+
+  const notifyJobs = [];
+
+  // First punch of the day is always in_time
+  if (!row) {
+    await StaffInAndOutAttendance.create({
+      staff_id: staff.id,
+      attendance_date: attendanceDate,
+      in_time: punchTime,
+      out_time: '00:00:00',
+      machine_id: machineId,
+    });
+    return { notifyJobs, punchedAt };
+  }
+
+  const punchSeconds = timeToSeconds(punchTime);
+  const inTimeInSeconds = timeToSeconds(row.in_time);
+
+  // Only in_time exists (out_time is empty/00:00:00)
+  if (!isTimeSet(row.out_time)) {
+    if (punchSeconds === inTimeInSeconds) return { notifyJobs, punchedAt };
+
+    if (inTimeInSeconds > punchSeconds) {
+      // Earlier punch arrived late: punch becomes in_time, old in_time becomes out_time
+      await row.update({
+        out_time: row.in_time,
+        in_time: punchTime,
+        machine_id: machineId || row.machine_id,
+      });
+      return { notifyJobs, punchedAt };
+    }
+
+    await row.update({
+      out_time: punchTime,
+      machine_id: machineId || row.machine_id,
+    });
+    return { notifyJobs, punchedAt };
+  }
+
+  if(punchSeconds <timeToSeconds(row.out_time)){
+    if(punchSeconds<timeToSeconds(row.in_time)){
+      await row.update({
+        in_time: punchTime,
+        machine_id: machineId || row.machine_id,
+      });
+      return { notifyJobs, punchedAt };
+    }
+
+  }
+  // Both in_time and out_time exist: keep the latest punch as out_time
+  if (punchSeconds > timeToSeconds(row.out_time)) {
+    await row.update({
+      out_time: punchTime,
+      machine_id: machineId || row.machine_id,
+    });
+  }
+
+  return { notifyJobs, punchedAt };
+}
+
 async function queueNotifications(notifyJobs) {
   console.log("in queueNotifications section**********")
   if (!notifyJobs.length) return;
@@ -375,22 +441,43 @@ const saveattendancebyrfid = asyncHandler(async (req, res) => {
   );
   console.log("students**********", students)
 
+  //filtering staff by rfids
+  const staffs = await sequelize.query(
+    `SELECT id, rfid, firstname, surname
+     FROM StaffRegistrations
+     WHERE rfid IN (:rfids)`,
+    {
+      replacements: { rfids },
+      type: QueryTypes.SELECT,
+    }
+  );
+  console.log("staffs**********", staffs)
+
   //mapping students by rfids
   const studentByRfid = new Map(
     students.map((s) => [String(s.rfid), s])
   );
-  //geting unknown data
+  //mapping staff by rfids
+  const staffByRfid = new Map(
+    staffs.map((s) => [String(s.rfid), s])
+  );
+  //geting unknown data (rfid matched neither student nor staff)
   const unknown = [];
   const punches = [];
+  const staffPunches = [];
   for (const punch of valid) {
     const student = studentByRfid.get(String(punch.rfid));
-    if (!student) {
-      unknown.push({ data: punch.raw });
-    } else {
+    const staff = staffByRfid.get(String(punch.rfid));
+    if (student) {
       punches.push({ punch, student });
+    } else if (staff) {
+      staffPunches.push({ punch, staff });
+    } else {
+      unknown.push({ data: punch.raw });
     }
   }
   console.log("punches**********", punches)
+  console.log("staffPunches**********", staffPunches)
   console.log("unknown**********", unknown)
 
 
@@ -417,6 +504,24 @@ const saveattendancebyrfid = asyncHandler(async (req, res) => {
           student
         );
         allNotifyJobs.push(...notifyJobs);
+      }
+    })
+  );
+
+  //sorting staff punches by punchedAt
+  staffPunches.sort((a, b) => a.punch.punchedAt - b.punch.punchedAt);
+
+  const byStaff = new Map();
+  for (const item of staffPunches) {
+    const key = String(item.staff.id);
+    if (!byStaff.has(key)) byStaff.set(key, []);
+    byStaff.get(key).push(item);
+  }
+  console.log("byStaff**********", byStaff)
+  await Promise.all(
+    [...byStaff.values()].map(async (oneStaffPunches) => {
+      for (const { punch, staff } of oneStaffPunches) {
+        await upsertAttendanceAndCollectNotify2forStaff(punch, staff);
       }
     })
   );
