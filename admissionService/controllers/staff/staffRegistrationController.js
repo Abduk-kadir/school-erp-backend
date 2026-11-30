@@ -395,7 +395,8 @@ const editStaff = async (req, res) => {
       date_of_join,
       emergency_contact_number,
       password,
-      role_id
+      role_id,
+      rfid
     } = req.body;
 
     const roleCheck = await resolveRoleId(role_id);
@@ -439,6 +440,7 @@ const editStaff = async (req, res) => {
     if (userType !== undefined) updates.userType = userType;
     if (!roleCheck.skip) updates.role_id = roleCheck.roleId;
     if (address !== undefined) updates.address = address;
+    if (rfid !== undefined) updates.rfid = rfid;
     if (date_of_join !== undefined) updates.date_of_join = date_of_join;
     if (emergency_contact_number !== undefined) updates.emergency_contact_number = emergency_contact_number;
     if (password) updates.password = encryptPassword(password);
@@ -511,10 +513,7 @@ const allStaff = async (req, res) => {
           attributes: ['id', 'designation_name'],
         },
       ],
-      {
-        attributes: { exclude: ['password'] },
-        order: [['id', 'ASC']]
-      }
+      [['id', 'ASC']]
     );
 
     return res.status(200).json({
