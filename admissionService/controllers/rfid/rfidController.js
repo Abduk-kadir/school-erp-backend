@@ -257,6 +257,16 @@ async function upsertAttendanceAndCollectNotify2(punch, student) {
     return { notifyJobs, punchedAt };
   }
 
+  if(punchSeconds <timeToSeconds(row.out_time)){
+    if(punchSeconds<timeToSeconds(row.in_time)){
+      await row.update({
+        in_time: punchTime,
+        machine_id: machineId || row.machine_id,
+      });
+      return { notifyJobs, punchedAt };
+    }
+
+  }
   // Both in_time and out_time exist: keep the latest punch as out_time
   if (punchSeconds > timeToSeconds(row.out_time)) {
     await row.update({
@@ -402,7 +412,7 @@ const saveattendancebyrfid = asyncHandler(async (req, res) => {
   await Promise.all(
     [...byStudent.values()].map(async (studentPunches) => {
       for (const { punch, student } of studentPunches) {
-        const { notifyJobs } = await upsertAttendanceAndCollectNotify(
+        const { notifyJobs } = await upsertAttendanceAndCollectNotify2(
           punch,
           student
         );
