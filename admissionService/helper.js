@@ -1,6 +1,6 @@
 const { Op } = require('sequelize');
 
-async function getDataTable(req, model, searchFields = [], extraWhere = {},include) {
+async function getDataTable(req, model, searchFields = [], extraWhere = {},include, options = {}) {
     console.log('hello')
   const draw = parseInt(req.query.draw) || 1;
   const start = parseInt(req.query.start) || 0;
@@ -38,6 +38,8 @@ const divisionFilter=req.query['filter[divisionName]']||''
   const { count: recordsFiltered, rows: data } = await model.findAndCountAll({
     where: whereClause,
     include: include,
+    ...(options.attributes && { attributes: options.attributes }),
+    ...(options.order && { order: options.order }),
     offset: start,
     limit: length,
      distinct: true 

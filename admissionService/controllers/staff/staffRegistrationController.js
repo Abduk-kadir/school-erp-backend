@@ -8,6 +8,7 @@ const saveStaffFcmToken = require('../../utils/saveStaffFcmToken');
 const { clearPermissionCache } = require('../../utils/accessPermission');
 const { STAFF_DOCUMENT_UPLOAD_ROOT } = require('../../middlewares/multerConfig');
 const { generateExcel } = require('../../utils/generateExcel');
+const { getDataTable } = require('../../helper');
 
 const STAFF_DOCUMENT_ROOT = STAFF_DOCUMENT_UPLOAD_ROOT;
 
@@ -493,10 +494,12 @@ const allStaff = async (req, res) => {
       where.designationid = designationid;
     }
 
-    const rows = await StaffRegistration.findAll({
+    const result = await getDataTable(
+      req,
+      StaffRegistration,
+      ['surname', 'firstname', 'email', 'mobile_number'],
       where,
-      attributes: { exclude: ['password'] },
-      include: [
+      [
         {
           model: department,
           as: 'departmentInfo',
@@ -508,19 +511,16 @@ const allStaff = async (req, res) => {
           attributes: ['id', 'designation_name'],
         },
       ],
-      order: [
-        ['surname', 'ASC'],
-        ['firstname', 'ASC'],
-        ['id', 'ASC']
-      ]
-    });
-
-    const data = rows.map((r) => toPublicStaff(r));
+      {
+        attributes: { exclude: ['password'] },
+        order: [['id', 'ASC']]
+      }
+    );
 
     return res.status(200).json({
       success: true,
-      count: data.length,
-      data
+      ...result,
+      data: result.data.map((r) => toPublicStaff(r))
     });
   } catch (error) {
     console.error(error);
