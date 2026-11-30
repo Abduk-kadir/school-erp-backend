@@ -4,7 +4,7 @@ function startAllJobs() {
   console.log('Starting all cron jobs...');
   console.log('start montly also but some time')
     startAttendanceReminderJob();
-    startMonthlyAttendanceReminderJob();
+    //startMonthlyAttendanceReminderJob();
 
   console.log('All cron jobs are running');
 }
