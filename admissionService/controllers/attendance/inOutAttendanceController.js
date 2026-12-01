@@ -125,7 +125,7 @@ async function getMonthlyReportExportData(query) {
     .join(' OR ');
 
   const records = await sequelize.query(
-    `SELECT p.reg_no, p.first_name AS name, cm.class_name AS class, dm.division_name AS \`div\`,
+    `SELECT p.reg_no, TRIM(CONCAT(IFNULL(p.first_name, ''), ' ', IFNULL(p.last_name, ''))) AS name, cm.class_name AS class, dm.division_name AS \`div\`,
        p.reg_no AS roll_no, a.year, a.month_number,
        a.\`1\`, a.\`2\`, a.\`3\`, a.\`4\`, a.\`5\`, a.\`6\`, a.\`7\`, a.\`8\`, a.\`9\`, a.\`10\`,
        a.\`11\`, a.\`12\`, a.\`13\`, a.\`14\`, a.\`15\`, a.\`16\`, a.\`17\`, a.\`18\`, a.\`19\`, a.\`20\`,
@@ -518,11 +518,10 @@ const inOutAttendanceController = {
     };
     const buffer = await generatePdf({
       title: 'In-Out Attendance',
-      columns: ['Reg No','Name','Last Name','Class','Division','Roll no','Date',"In Time","Out Time"],
+      columns: ['Reg No','Name','Class','Division','Roll no','Date',"In Time","Out Time"],
       data: data.map(r => [
         cell(r.reg_no),
-        cell(r.name),
-        cell(r.last_name),
+        [r.name, r.last_name].filter(Boolean).join(' '),
         cell(r.class),
         cell(r.div),
         cell(r.roll_no),
@@ -627,11 +626,10 @@ const inOutAttendanceController = {
     };
     const buffer = await generateExcel({
       title: 'In-Out Attendance',
-      columns: ['Reg No','Name','Last Name','Class','Division','Roll no','Date',"In Time","Out Time"],
+      columns: ['Reg No','Name','Class','Division','Roll no','Date',"In Time","Out Time"],
       data: data.map(r => [
         cell(r.reg_no),
-        cell(r.name),
-        cell(r.last_name),
+        [r.name, r.last_name].filter(Boolean).join(' '),
         cell(r.class),
         cell(r.div),
         cell(r.roll_no),
@@ -958,6 +956,7 @@ const inOutAttendanceController = {
         a.id as id,
         p.reg_no,
         p.first_name AS name,
+        p.last_name AS last_name,
         cm.class_name AS class,
         dm.division_name AS \`div\`,
         p.rollnumber AS roll_no,
