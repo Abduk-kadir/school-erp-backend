@@ -192,7 +192,15 @@ const inOutAttendanceController = {
       });
     }
 
-    const payload = rows.map(mapInOutAttendanceRow);
+    const payload = rows.map((row) => {
+      const staffid = row.staffid ?? row.staffId;
+      const ismarkedbymachine = row.ismarkedbymachine ?? row.isMarkedByMachine;
+      return {
+        ...mapInOutAttendanceRow(row),
+        staffid: staffid != null && staffid !== '' ? Number(staffid) : null,
+        ismarkedbymachine: ismarkedbymachine != null ? Boolean(ismarkedbymachine) : null,
+      };
+    });
     const invalid = payload.find(
       (r) => !r.reg_no || !r.attendance_date
     );
@@ -223,6 +231,8 @@ const inOutAttendanceController = {
           'in_time_notification_flag',
           'out_time',
           'out_time_notification_flag',
+          'staffid',
+          'ismarkedbymachine',
           'updatedAt',
         ],
       });
@@ -240,10 +250,62 @@ const inOutAttendanceController = {
 
     return res.status(201).json({
       success: true,
-      message: 'In/out attendance created',
+      message: 'Attendance Marked Successfully',
       count: data.length,
       data,
     });
+  }),
+
+  /** Every student of a class/division with their attendance on a date (null times when not marked yet). */
+  getAllStudentAttendance: asyncHandler(async (req, res) => {
+    const classId = Number(req.query.classId ?? req.query.classid);
+    const divisionId = Number(req.query.divisionId ?? req.query.divisionid);
+    const date = req.query.date ?? req.query.attendance_date;
+
+    if (!classId || !divisionId || !/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) {
+      const err = new Error('classId, divisionId and date (YYYY-MM-DD) are required');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    const rows = await sequelize.query(
+      `SELECT
+        p.reg_no,
+        TRIM(CONCAT(IFNULL(p.first_name, ''), ' ', IFNULL(p.last_name, ''))) AS name,
+        p.rollnumber AS roll_no,
+        a.in_time,
+        a.out_time,
+        a.in_time_notification_flag,
+        a.out_time_notification_flag,
+        a.staffid,
+        a.ismarkedbymachine
+      FROM par_student_personal_informations p
+      LEFT JOIN in_out_attendances a
+        ON a.reg_no = p.reg_no
+        AND a.attendance_date = :date
+      WHERE p.class = :classId AND p.division = :divisionId
+      ORDER BY CAST(p.rollnumber AS UNSIGNED) ASC, p.reg_no ASC`,
+      {
+        replacements: { classId, divisionId, date },
+        type: Sequelize.QueryTypes.SELECT,
+        raw: true,
+      }
+    );
+
+    const data = rows.map((r) => ({
+      reg_no: r.reg_no,
+      name: r.name,
+      roll_no: r.roll_no,
+      attendance_date: date,
+      in_time: r.in_time,
+      out_time: r.out_time,
+      in_time_notification_flag: Boolean(r.in_time_notification_flag),
+      out_time_notification_flag: Boolean(r.out_time_notification_flag),
+      staffid: r.staffid,
+      ismarkedbymachine: r.ismarkedbymachine == null ? null : Boolean(r.ismarkedbymachine),
+    }));
+
+    return res.status(200).json({ success: true, count: data.length, data });
   }),
 
   getattendancebyRegAndDate: asyncHandler(async (req, res) => {

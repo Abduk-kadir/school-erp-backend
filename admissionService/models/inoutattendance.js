@@ -44,7 +44,15 @@ module.exports = (sequelize, DataTypes) => {
       machine_id:{
         type:DataTypes.STRING,
         allowNull:true,
-      }
+      },
+      staffid: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      ismarkedbymachine: {
+        type: DataTypes.BOOLEAN,
+        allowNull: true,
+      },
     },
     {
       sequelize,

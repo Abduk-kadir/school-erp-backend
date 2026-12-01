@@ -4,6 +4,7 @@ const router = express.Router();
 const inOutAttendanceController = require('../../controllers/attendance/inOutAttendanceController');
 
 router.post('/', inOutAttendanceController.create);
+router.get('/students', inOutAttendanceController.getAllStudentAttendance);
 router.get('/reports/detail', inOutAttendanceController.getDetailReport);
 router.get('/reports/detail/pdf', inOutAttendanceController.detailReportPdf);
 router.get('/reports/detail/excel', inOutAttendanceController.detailReportExcel);
