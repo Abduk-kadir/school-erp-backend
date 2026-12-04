@@ -257,94 +257,53 @@ const assignDescriptiveRemarkController = {
     });
   }),
 
+  /** Replaces all remarks of one student for an exam scheme with the given list. */
   update: asyncHandler(async (req, res) => {
-    const rowsInput = Array.isArray(req.body.assigned_remarks) ? req.body.assigned_remarks : null;
+    const exam_scheme_id = toNumberOrNull(req.body.exam_scheme_id);
+    const reg_no = toNumberOrNull(req.body.reg_no);
+    const remarksInput = Array.isArray(req.body.remarks) ? req.body.remarks : null;
 
-    if (!rowsInput || !rowsInput.length) {
-      throw httpError(400, 'assigned_remarks array is required');
+    if (!exam_scheme_id || !reg_no) {
+      throw httpError(400, 'exam_scheme_id and reg_no are required');
+    }
+    if (!remarksInput || !remarksInput.length) {
+      throw httpError(400, 'remarks array is required');
     }
 
-    const rows = rowsInput.map((row, index) => {
-      const id = toNumberOrNull(row.id);
-      const exam_scheme_id = toNumberOrNull(row.exam_scheme_id);
-      const reg_no = toNumberOrNull(row.reg_no);
+    const rows = remarksInput.map((row, index) => {
       const remark_id = toNumberOrNull(row.remark_id);
-      const sequence = toNumberOrNull(row.sequence);
-
-      if (!exam_scheme_id || !reg_no || !remark_id) {
-        throw httpError(400, `Row ${index + 1}: exam_scheme_id, reg_no and remark_id are required`);
+      const sequence = toNumberOrNull(row.sequence) ?? index + 1;
+      if (!remark_id) {
+        throw httpError(400, `Row ${index + 1}: remark_id is required`);
       }
-      if (sequence === null) {
-        throw httpError(400, `Row ${index + 1}: sequence is required`);
-      }
-      return { id, exam_scheme_id, reg_no, remark_id, sequence };
+      return { exam_scheme_id, reg_no, remark_id, sequence };
     });
 
-    const schemeIds = [...new Set(rows.map((r) => r.exam_scheme_id))];
-    const regNos = [...new Set(rows.map((r) => r.reg_no))];
     const remarkIds = [...new Set(rows.map((r) => r.remark_id))];
+    if (remarkIds.length !== rows.length) {
+      throw httpError(400, 'The same remark_id is sent more than once');
+    }
 
-    const [schemes, remarks, students] = await Promise.all([
-      exam_scheme.findAll({ where: { id: schemeIds }, attributes: ['id'] }),
+    const [scheme, student, remarks] = await Promise.all([
+      exam_scheme.findByPk(exam_scheme_id, { attributes: ['id'] }),
+      par_student_personal_information.findOne({ where: { reg_no }, attributes: ['reg_no'] }),
       descriptive_remark.findAll({ where: { id: remarkIds }, attributes: ['id'] }),
-      par_student_personal_information.findAll({
-        where: { reg_no: regNos },
-        attributes: ['reg_no'],
-      }),
     ]);
 
-    const schemeSet = new Set(schemes.map((s) => s.id));
+    if (!scheme) throw httpError(404, `Exam scheme ${exam_scheme_id} not found`);
+    if (!student) throw httpError(404, `Student not found for reg_no ${reg_no}`);
     const remarkSet = new Set(remarks.map((r) => r.id));
-    const studentSet = new Set(students.map((s) => Number(s.reg_no)));
-
-    for (const schemeId of schemeIds) {
-      if (!schemeSet.has(schemeId)) throw httpError(404, `Exam scheme ${schemeId} not found`);
-    }
     for (const remarkId of remarkIds) {
       if (!remarkSet.has(remarkId)) throw httpError(404, `Descriptive remark ${remarkId} not found`);
     }
-    for (const regNo of regNos) {
-      if (!studentSet.has(Number(regNo))) throw httpError(404, `Student not found for reg_no ${regNo}`);
-    }
 
-    const updatedIds = [];
-
-    await sequelize.transaction(async (transaction) => {
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        const existing = row.id
-          ? await assign_descriptive_remark.findByPk(row.id, { transaction })
-          : await assign_descriptive_remark.findOne({
-              where: {
-                exam_scheme_id: row.exam_scheme_id,
-                reg_no: row.reg_no,
-                remark_id: row.remark_id,
-              },
-              transaction,
-            });
-
-        if (!existing) {
-          throw httpError(
-            404,
-            `Row ${i + 1}: assigned remark not found for exam_scheme_id=${row.exam_scheme_id}, reg_no=${row.reg_no}, remark_id=${row.remark_id}`
-          );
-        }
-
-        await existing.update(
-          {
-            exam_scheme_id: row.exam_scheme_id,
-            reg_no: row.reg_no,
-            remark_id: row.remark_id,
-            sequence: row.sequence,
-          },
-          { transaction }
-        );
-        updatedIds.push(existing.id);
-      }
+    const created = await sequelize.transaction(async (transaction) => {
+      await assign_descriptive_remark.destroy({ where: { exam_scheme_id, reg_no }, transaction });
+      return assign_descriptive_remark.bulkCreate(rows, { transaction });
     });
 
     const data = await assign_descriptive_remark.findAll({
-      where: { id: updatedIds },
+      where: { id: created.map((r) => r.id) },
       include,
       order: [['sequence', 'ASC'], ['id', 'ASC']],
     });

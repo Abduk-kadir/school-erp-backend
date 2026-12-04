@@ -113,6 +113,13 @@ const resultMarkEntryListRoutes = require('./routes/examination/resultMarkEntryL
 const studentCoScholasticMarkRoutes = require('./routes/examination/studentCoScholasticMarkRoutes');
 const descriptiveRemarkRoutes = require('./routes/examination/descriptiveRemarkRoutes');
 const assignDescriptiveRemarkRoutes = require('./routes/examination/assignDescriptiveRemarkRoutes');
+const workingDayAssignmentRoutes = require('./routes/examination/workingDayAssignmentRoutes');
+const monthRoutes = require('./routes/examination/monthRoutes');
+const resultAttendanceRoutes = require('./routes/examination/resultAttendanceRoutes');
+const personalityQuestionRoutes = require('./routes/examination/personalityQuestionRoutes');
+const personalityAnswerRoutes = require('./routes/examination/personalityAnswerRoutes');
+const assignPersonalityQuestionToClassRoutes = require('./routes/examination/assignPersonalityQuestionToClassRoutes');
+const assignPersonalityAnswerToStudentRoutes = require('./routes/examination/assignPersonalityAnswerToStudentRoutes');
 
 //start all jobs
  startAllJobs();
@@ -192,6 +199,19 @@ app.use('/api/result-mark-entry-lists', resultMarkEntryListRoutes);
 app.use('/api/student-co-scholastic-marks', studentCoScholasticMarkRoutes);
 app.use('/api/descriptive-remarks', descriptiveRemarkRoutes);
 app.use('/api/assign-descriptive-remarks', assignDescriptiveRemarkRoutes);
+app.use('/api/working-day-assignments', workingDayAssignmentRoutes);
+app.use('/api/months', monthRoutes);
+app.use('/api/result-attendances', resultAttendanceRoutes);
+app.use('/api/personality-questions', personalityQuestionRoutes);
+app.use('/api/personality-answers', personalityAnswerRoutes);
+app.use(
+  '/api/assign-personality-question-answer-to-classes',
+  assignPersonalityQuestionToClassRoutes
+);
+app.use(
+  '/api/assign-personality-answer-to-students',
+  assignPersonalityAnswerToStudentRoutes
+);
 
 
 //fee module routes
