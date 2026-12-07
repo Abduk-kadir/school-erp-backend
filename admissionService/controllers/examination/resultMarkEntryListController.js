@@ -15,6 +15,7 @@ const {
   exam_configure,
   student_head_result,
   student_subject_result,
+  working_day_assignment,
   component,
   Program,
   semester,
@@ -400,6 +401,110 @@ const buildCoScholasticTable = (items, title) => {
   };
 };
 
+// Attendance per student (keyed by reg_no): sum of all months for the exam scheme.
+const loadAttendanceByStudent = async (exam_scheme_id) => {
+  const rows = await sequelize.query(
+    `SELECT reg_no,
+            COALESCE(SUM(present_day), 0) AS present_day,
+            COALESCE(SUM(working_day), 0) AS working_day
+     FROM result_attendances
+     WHERE exam_scheme_id = :exam_scheme_id
+     GROUP BY reg_no`,
+    {
+      replacements: { exam_scheme_id },
+      type: sequelize.QueryTypes.SELECT,
+    }
+  );
+
+  const byRegNo = new Map();
+  for (const row of rows) {
+    byRegNo.set(String(row.reg_no), {
+      present_day: Number(row.present_day) || 0,
+      working_day: Number(row.working_day) || 0,
+    });
+  }
+  return byRegNo;
+};
+
+// Personality development Q&A per student (keyed by reg_no).
+// Layout is PERSONALITY DEVELOPMENT | REMARK | PERSONALITY DEVELOPMENT | REMARK —
+// odd items left, even items right.
+const loadPersonalityByStudent = async (exam_scheme_id) => {
+  const rows = await sequelize.query(
+    `SELECT apas.reg_no, pq.question, pa.answer, pa.sequence
+     FROM assign_personality_answer_to_students apas
+     LEFT JOIN personality_questions pq ON pq.id = apas.question_id
+     LEFT JOIN personality_answers pa ON pa.id = apas.answer_id
+     WHERE apas.exam_scheme_id = :exam_scheme_id
+     ORDER BY pa.sequence ASC, apas.id ASC`,
+    {
+      replacements: { exam_scheme_id },
+      type: sequelize.QueryTypes.SELECT,
+    }
+  );
+
+  const byRegNo = new Map();
+  for (const row of rows) {
+    const key = String(row.reg_no);
+    if (!byRegNo.has(key)) byRegNo.set(key, []);
+    byRegNo.get(key).push({
+      question: row.question == null || String(row.question).trim() === '' ? '-' : String(row.question).trim(),
+      answer: row.answer == null || String(row.answer).trim() === '' ? '-' : String(row.answer).trim(),
+    });
+  }
+  return byRegNo;
+};
+
+const buildPersonalityDevelopmentTable = (items) => {
+  const list = Array.isArray(items) ? items : [];
+  const headerCell = (text) => ({ text, style: 'tableHeader', alignment: 'center' });
+  const questionCell = (text) => ({ text: text || '', style: 'subject' });
+  const answerCell = (text) => ({ text: text || '', style: 'cell', bold: true });
+  const empty = { text: '', style: 'cell' };
+
+  const body = [
+    [
+      headerCell('PERSONALITY DEVELOPMENT'),
+      headerCell('REMARK'),
+      headerCell('PERSONALITY DEVELOPMENT'),
+      headerCell('REMARK'),
+    ],
+  ];
+
+  if (!list.length) {
+    body.push([empty, empty, empty, empty]);
+  } else {
+    for (let i = 0; i < list.length; i += 2) {
+      const left = list[i];
+      const right = list[i + 1];
+      body.push([
+        questionCell(left.question),
+        answerCell(left.answer),
+        right ? questionCell(right.question) : empty,
+        right ? answerCell(right.answer) : empty,
+      ]);
+    }
+  }
+
+  return {
+    table: {
+      widths: ['*', 80, '*', 80],
+      body,
+    },
+    layout: {
+      hLineWidth: (i, node) => (i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.4),
+      vLineWidth: () => 0.4,
+      hLineColor: () => '#333',
+      vLineColor: () => '#333',
+      paddingLeft: () => 4,
+      paddingRight: () => 4,
+      paddingTop: () => 3,
+      paddingBottom: () => 3,
+    },
+    margin: [0, 10, 0, 0],
+  };
+};
+
 // Descriptive remarks per student (keyed by reg_no), ordered by sequence.
 const loadDescriptiveRemarksByStudent = async (exam_scheme_id) => {
   const rows = await sequelize.query(
@@ -501,7 +606,10 @@ const resultMarkEntryListController = {
     const rowsByStudent = await getStudentMarksRow(exam_scheme_id, students.map((s) => s.id), assessments);
     const columnCount = buildMarksHeader(assessments)[0].length;
     const coScholasticByStudent = await loadCoScholasticByStudent(exam_scheme_id, division_id);
+    const personalityByStudent = await loadPersonalityByStudent(exam_scheme_id);
+    const attendanceByStudent = await loadAttendanceByStudent(exam_scheme_id);
     const descriptiveRemarksByStudent = await loadDescriptiveRemarksByStudent(exam_scheme_id);
+    
 
     const termInfo = await term.findByPk(term_id, { attributes: ['term_name'] });
     const termName = termInfo?.term_name || '';
@@ -571,7 +679,13 @@ const resultMarkEntryListController = {
             ],
             [
               { text: 'Weight : - kg', fontSize: 9 },
-              { text: 'Attendance : - / -', fontSize: 9 },
+              {
+                text: `Attendance : ${(() => {
+                  const att = attendanceByStudent.get(String(student.reg_no));
+                  return att ? `${att.present_day}/${att.working_day}` : '-/-';
+                })()}`,
+                fontSize: 9
+              },
               { text: '', fontSize: 9 },
               { text: '', fontSize: 9 }
             ]
@@ -609,6 +723,9 @@ const resultMarkEntryListController = {
       buildCoScholasticTable(
         coScholasticByStudent.get(String(student.reg_no)) || [],
         coScholasticTitle
+      ),
+      buildPersonalityDevelopmentTable(
+        personalityByStudent.get(String(student.reg_no)) || []
       ),
       buildDescriptiveRemarksSection(
         descriptiveRemarksByStudent.get(String(student.reg_no)) || []
