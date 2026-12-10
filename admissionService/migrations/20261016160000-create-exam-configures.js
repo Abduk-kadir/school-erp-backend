@@ -69,7 +69,7 @@ module.exports = {
         allowNull: true,
       },
       formative_ratio: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.DECIMAL(8, 2),
         allowNull: true,
       },
       summative_total: {
@@ -81,7 +81,7 @@ module.exports = {
         allowNull: true,
       },
       summative_ratio: {
-        type: Sequelize.INTEGER,
+        type: Sequelize.DECIMAL(8, 2),
         allowNull: true,
       },
       total_mark: {

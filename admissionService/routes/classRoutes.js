@@ -15,6 +15,6 @@ router.post('/', verifystaff, checkPermission('class','add'),createClass);      
 router.get('/', getClasses);             // Get all
 router.get('/:id', getClassById);        // Get one
 router.put('/:id', updateClass);         // Update
-router.delete('/:id',verifystaff,checkPermission('class','delete'), deleteClass);      // Delete
+router.delete('/:id', deleteClass);      // Delete
 
 module.exports = router;

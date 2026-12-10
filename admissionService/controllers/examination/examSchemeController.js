@@ -7,6 +7,7 @@ const {
   term,
   Program,
   semester,
+  grade_scale,
   exam_assessment,
   assessment_component,
   Subject,
@@ -23,6 +24,7 @@ const schemeInclude = [
   { model: term, as: 'termInfo', attributes: ['id', 'term_name'] },
   { model: Program, as: 'programInfo', attributes: ['id', 'program_name'] },
   { model: semester, as: 'semesterInfo', attributes: ['id', 'semester'] },
+  { model: grade_scale, as: 'gradeScaleInfo', attributes: ['id', 'name', 'type'] },
 ];
 
 function getRowsFromBody(body) {
@@ -43,6 +45,7 @@ function readScheme(body) {
     term_id: toNumberOrNull(body.term_id),
     program_id: toNumberOrNull(body.program_id),
     semester_id: toNumberOrNull(body.semester_id),
+    grade_scale_id: toNumberOrNull(body.grade_scale_id),
   };
 }
 
@@ -51,18 +54,20 @@ async function validate(scheme, excludeId) {
   if (!scheme.class_id) throw httpError(400, 'Class is required');
   if (!scheme.term_id) throw httpError(400, 'Term is required');
 
-  const [examNameRow, classRow, termRow, programRow, semesterRow] = await Promise.all([
+  const [examNameRow, classRow, termRow, programRow, semesterRow, gradeScaleRow] = await Promise.all([
     exam_name.findByPk(scheme.exam_name_id),
     class_master.findByPk(scheme.class_id),
     term.findByPk(scheme.term_id),
     scheme.program_id ? Program.findByPk(scheme.program_id) : true,
     scheme.semester_id ? semester.findByPk(scheme.semester_id) : true,
+    scheme.grade_scale_id ? grade_scale.findByPk(scheme.grade_scale_id) : true,
   ]);
   if (!examNameRow) throw httpError(400, 'Selected exam name does not exist');
   if (!classRow) throw httpError(400, 'Selected class does not exist');
   if (!termRow) throw httpError(400, 'Selected term does not exist');
   if (!programRow) throw httpError(400, 'Selected program does not exist');
   if (!semesterRow) throw httpError(400, 'Selected semester does not exist');
+  if (!gradeScaleRow) throw httpError(400, 'Selected grade scale does not exist');
 
   const where = {
     exam_name_id: scheme.exam_name_id,
@@ -126,7 +131,7 @@ const examSchemeController = {
 
   getAll: asyncHandler(async (req, res) => {
     const where = {};
-    for (const field of ['exam_name_id', 'class_id', 'term_id', 'program_id', 'semester_id']) {
+    for (const field of ['exam_name_id', 'class_id', 'term_id', 'program_id', 'semester_id', 'grade_scale_id']) {
       const value = toNumberOrNull(getQueryValue(req.query, field));
       if (value) where[field] = value;
     }

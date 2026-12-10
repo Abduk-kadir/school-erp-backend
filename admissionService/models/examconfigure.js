@@ -67,10 +67,10 @@ module.exports = (sequelize, DataTypes) => {
       },
       formative_total: DataTypes.INTEGER,
       formative_passing: DataTypes.INTEGER,
-      formative_ratio: DataTypes.INTEGER,
+      formative_ratio: DataTypes.DECIMAL(8, 2),
       summative_total: DataTypes.INTEGER,
       summative_passing: DataTypes.INTEGER,
-      summative_ratio: DataTypes.INTEGER,
+      summative_ratio: DataTypes.DECIMAL(8, 2),
       total_mark: DataTypes.INTEGER,
       total_passing: DataTypes.INTEGER,
       sequence: {

@@ -45,6 +45,13 @@ module.exports = {
         onUpdate: 'CASCADE',
         onDelete: 'SET NULL',
       },
+      grade_scale_id: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        references: { model: 'grade_scales', key: 'id' },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       createdAt: {
         allowNull: false,
         type: Sequelize.DATE,

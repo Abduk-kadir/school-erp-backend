@@ -25,6 +25,10 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: 'semester_id',
         as: 'semesterInfo',
       });
+      exam_scheme.belongsTo(models.grade_scale, {
+        foreignKey: 'grade_scale_id',
+        as: 'gradeScaleInfo',
+      });
       exam_scheme.hasMany(models.exam_assessment, {
         foreignKey: 'exam_scheme_id',
         as: 'assessments',
@@ -55,6 +59,10 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: true,
       },
       semester_id: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+      },
+      grade_scale_id: {
         type: DataTypes.INTEGER,
         allowNull: true,
       },
