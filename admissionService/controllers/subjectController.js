@@ -6,7 +6,7 @@ const subjectController = {
   getAllSubjects: async (req, res) => {
     try {
       
-     const subjects = await getDataTable(req, Subject, ['value','subject_code','abbreviation_name','subject_pattern','status']);
+     const subjects = await getDataTable(req, Subject, ['value','subject_code','abbreviation_name','status']);
       return res.json(subjects);
     } catch (error) {
       console.error(error);
