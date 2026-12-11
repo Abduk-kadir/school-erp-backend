@@ -51,7 +51,7 @@ const subjectController = {
         value,
         subject_code,
         abbreviation_name,
-        subject_pattern,
+        
         status = 'active'
       } = req.body;
 
