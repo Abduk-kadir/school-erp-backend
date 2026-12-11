@@ -187,20 +187,21 @@ const registration = async (req, res) => {
 
 const login = async (req, res) => {
   try {
-    const { email, mobile_number, password, fcmToken} = req.body;
+    const { email, password, fcmToken } = req.body;
 
-    if ((!email && !mobile_number) || !password) {
+    if (!email || !password) {
       return res.status(400).json({
         success: false,
-        message: 'email or mobile_number and password are required'
+        message: 'email and password are required'
       });
     }
 
-    const where = email
-      ? { email: String(email).trim() }
-      : { mobile_number: String(mobile_number).trim() };
-
-    const staff = await StaffRegistration.findOne({ where });
+    const loginId = String(email).trim();
+    // Same "email" field may hold email or mobile — try email first, then mobile_number
+    let staff = await StaffRegistration.findOne({ where: { email: loginId } });
+    if (!staff) {
+      staff = await StaffRegistration.findOne({ where: { mobile_number: loginId } });
+    }
 
     if (!staff || !verifyPassword(password, staff.password)) {
       return res.status(401).json({

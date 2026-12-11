@@ -204,7 +204,7 @@ const resultMarkEntryListController = {
 
   subjectWiseTopperReport: asyncHandler(subjectWiseTopperReport),
 
- 
+
 
 
   importMarks: asyncHandler(async (req, res) => {
@@ -507,28 +507,56 @@ const resultMarkEntryListController = {
         })
 
       for (let studentresult of studentresults) {
+        // Round half up: 65.49 → 65, 65.5 / 65.6 → 66 (only for these two converted values)
+        const formative_converted = Math.round(
+          Number(config.formative_ratio || 0) * Number(studentresult.formative_obtained || 0)
+        );
+        const summative_converted = Math.round(
+          Number(config.summative_ratio || 0) * Number(studentresult.summative_obtained || 0)
+        );
 
-       let formative_converted=config?.formative_ratio*studentresult?.formative_obtained
-       let summative_converted=config?.summative_ratio*studentresult?.summative_obtained
-       let total_converted_marks=formative_converted+summative_converted;
+        // If subject total_max already matches the grade scale top (e.g. 100),
+        // total_converted = total_obtained; otherwise use ratio conversion.
+        const highestMaxPercent = Math.max(
+          ...(grade?.ranges || []).map((g) => Number(g.max_percent)).filter((n) => Number.isFinite(n)),
+          0
+        );
+        const totalMax = Number(studentresult.total_max);
+        const totalObtained = Number(studentresult.total_obtained);
+        const total_converted_marks =
+          Number.isFinite(totalMax) && totalMax === highestMaxPercent
+            ? totalObtained
+            : formative_converted + summative_converted;
 
-        if(!config.is_separate_passing){
-          console.log('enter in loop')
-          await studentresult.update({
-            formative_converted:formative_converted,
-            summative_converted:summative_converted,
-            formative_pass:formative_converted>=config.formative_passing?1:0,
-            summative_pass:summative_converted>=config.summative_passing?1:0,
-            formative_grade:grade?.ranges.find(g=>formative_converted>=g.min_percent&&formative_converted<=g.max_percent)?.grade,
-            summative_grade:grade?.ranges.find(g=>summative_converted>=g.min_percent&&summative_converted<=g.max_percent)?.grade,
-            is_pass:total_converted_marks>=config.total_passing?1:0,
-            total_grade:grade?.ranges.find(g=>total_converted_marks>=g.min_percent&&total_converted_marks<=g.max_percent)?.grade,
-          })
+        const formative_pass = formative_converted >= Number(config.formative_passing || 0) ? 1 : 0;
+        const summative_pass = summative_converted >= Number(config.summative_passing || 0) ? 1 : 0;
+        // is_pass uses total_obtained (or separate formative/summative), not total_converted
+        const is_pass = config.is_separate_passing
+          ? formative_pass && summative_pass
+            ? 1
+            : 0
+          : totalObtained >= Number(config.total_passing || 0)
+            ? 1
+            : 0;
 
-        }
+        const gradeInRange = (value) =>
+          grade?.ranges.find(
+            (g) => value >= Number(g.min_percent) && value <= Number(g.max_percent)
+          )?.grade;
+
+        await studentresult.update({
+          formative_converted,
+          summative_converted,
+          formative_pass,
+          summative_pass,
+          formative_grade: gradeInRange(formative_converted),
+          summative_grade: gradeInRange(summative_converted),
+          is_pass,
+          total_grade: gradeInRange(total_converted_marks),
+        });
       }
     }
-    res.json({ success: true, message:"Result generated successfully" })
+    res.json({ success: true, message: "Result generated successfully" })
   }),
 
   getAll: asyncHandler(async (req, res) => {
@@ -562,7 +590,7 @@ const resultMarkEntryListController = {
 
   getallstudentbyresultmarkentrylist: asyncHandler(async (req, res) => {
     const entryListId = toNumberOrNull(req.params.id);
-    console.log('entrylistid:::::::::::::::::::',entryListId)
+    console.log('entrylistid:::::::::::::::::::', entryListId)
     if (!entryListId) throw httpError(400, 'Valid result mark entry list id is required');
 
     const query = `select distinct p.id, p.reg_no, p.rollnumber, p.first_name, p.last_name, p.father_name,

@@ -10,23 +10,34 @@ const { STUDENT_UPLOAD_ROOT } = require('../middlewares/multerConfig');
 
 const ParmanentPersonalInformation = {
   login: asyncHandler(async (req, res) => {
-    const { email,reg_no, password, fcmToken } = req.body;
-    console.log('fcm token is***********:',fcmToken)
+    const { email, reg_no, password, fcmToken } = req.body;
+    console.log('fcm token is***********:', fcmToken);
+
+    if (!password || !reg_no || !email) {
+      return res.status(400).json({
+        success: false,
+        message: 'email, password and reg_no are required',
+      });
+    }
+
+    // Same "email" field may hold an email or a mobile number — no extra body fields
+    const loginId = String(email).trim();
+    const isMobile = /^[+\d][\d\s-]{6,}$/.test(loginId) && !loginId.includes('@');
+    const identityWhere = isMobile ? { contact_number: loginId.replace(/[\s-]/g, '') } : { email: loginId };
+
     const data = await par_student_personal_information.findOne({
-      where: { [Op.and]: [{ email }, { password },{reg_no}] },
+      where: { [Op.and]: [identityWhere, { password }, { reg_no }] },
       raw: true,
     });
-    if (!data) return res.status(404).json({ message: 'email or passwor is not correct' });
+    if (!data) return res.status(404).json({ message: 'email or password is not correct' });
 
     if (fcmToken) {
       const siblings = await par_student_personal_information.findAll({
-        where: { email: data.email },
+        where: data.email ? { email: data.email } : { contact_number: data.contact_number },
         attributes: ['id'],
         raw: true,
       });
-      await Promise.all(
-        siblings.map((s) => saveStudentFcmToken(s.id, fcmToken))
-      );
+      await Promise.all(siblings.map((s) => saveStudentFcmToken(s.id, fcmToken)));
     }
 
     const token = generateToken({ reg_no: data.id });
@@ -206,16 +217,17 @@ const ParmanentPersonalInformation = {
 
 
 
-  getByEmail: asyncHandler(async(req,res)=>{
-    const email=req.params.email ?? req.params.Email;
-    const existingEmail = await par_student_personal_information.findOne({
-      where: { email }
-  });
-    if(!existingEmail) return res.status(404).json({message:"envalid credential",success:false});
-
-    const data=await par_student_personal_information.findAll({where:{email},raw:true});
-    
-    res.status(200).json({success:true,data:data});
+  getByEmail: asyncHandler(async (req, res) => {
+    const email = req.params.email ?? req.params.Email;
+    let data = await par_student_personal_information.findAll({ where: { email }, raw: true });
+    if (!data.length) {
+      data = await par_student_personal_information.findAll({
+        where: { contact_number: email },
+        raw: true,
+      });
+    }
+    if (!data.length) return res.status(404).json({ message: 'envalid credential', success: false });
+    res.status(200).json({ success: true, data: data });
   }),
 
   getAllByEmailAndPassword: asyncHandler(async (req, res) => {
@@ -241,9 +253,20 @@ const ParmanentPersonalInformation = {
     const reg_no = Number(regNoParam);
     if (!Number.isFinite(reg_no)) return res.status(400).json({ message: 'reg_no is required' });
 
-    const row = await par_student_personal_information.findOne({ where: { reg_no } });
+    const row = await par_student_personal_information.findOne({
+      where: { reg_no },
+      include: [
+        { model: class_master, as: 'classInfo', attributes: ['id', 'class_name'] },
+        { model: division_master, as: 'divisionInfo', attributes: ['id', 'division_name'] },
+      ],
+    });
     if (!row) return res.status(404).json({ message: 'Student not found', success: false });
-    res.status(200).json({ message: 'student is found', data: row, success: true });
+
+    const data = row.toJSON();
+    data.class_name = data.classInfo?.class_name ?? null;
+    data.division_name = data.divisionInfo?.division_name ?? null;
+
+    res.status(200).json({ message: 'student is found', data, success: true });
   }),
 
   update: asyncHandler(async (req, res) => {
