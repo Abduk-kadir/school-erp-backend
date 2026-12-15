@@ -78,6 +78,26 @@ module.exports = {
         type: Sequelize.STRING,
         allowNull: true
       },
+      assignclass: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        references: {
+          model: 'class_masters',
+          key: 'id',
+        },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
+      assigndivision: {
+        type: Sequelize.INTEGER,
+        allowNull: true,
+        references: {
+          model: 'division_masters',
+          key: 'id',
+        },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
+      },
       address: {
         type: Sequelize.TEXT,
         allowNull: true

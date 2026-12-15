@@ -64,6 +64,10 @@ module.exports = {
       gender:{
         type:Sequelize.INTEGER
       },
+      grno:{
+        type:Sequelize.BIGINT,
+        allowNull:true
+      },
       photo_url:{
         type: Sequelize.STRING
 

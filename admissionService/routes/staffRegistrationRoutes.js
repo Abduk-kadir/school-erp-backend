@@ -9,6 +9,7 @@ const {
   staffDetailById,
   editStaff,
   allStaff,
+  assignClassAndDivision,
   staffExcelDownload
 } = require('../controllers/staff/staffRegistrationController');
 const verifystaff = require('../middlewares/verifystaff');
@@ -24,6 +25,7 @@ router.post(
   ]),
   registration
 );
+router.put('/assign-class-division/:id', assignClassAndDivision);
 router.put(
   '/:id',
   uploadStaffDocument.fields([

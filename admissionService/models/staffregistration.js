@@ -21,6 +21,14 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: 'role_id',
         as: 'roleInfo',
       });
+      StaffRegistration.belongsTo(models.class_master, {
+        foreignKey: 'assignclass',
+        as: 'assignClassInfo',
+      });
+      StaffRegistration.belongsTo(models.division_master, {
+        foreignKey: 'assigndivision',
+        as: 'assignDivisionInfo',
+      });
     }
   }
 
@@ -47,6 +55,8 @@ module.exports = (sequelize, DataTypes) => {
       designationid: DataTypes.INTEGER,
       userType: DataTypes.STRING,
       role_id: DataTypes.INTEGER,
+      assignclass: DataTypes.INTEGER,
+      assigndivision: DataTypes.INTEGER,
       address: DataTypes.TEXT,
       date_of_join: DataTypes.DATEONLY,
       emergency_contact_number: DataTypes.STRING,

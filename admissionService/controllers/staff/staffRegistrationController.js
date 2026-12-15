@@ -2,7 +2,16 @@ const crypto = require('crypto');
 const path = require('path');
 const fs = require('fs');
 const { Op, QueryTypes } = require('sequelize');
-const { StaffRegistration, staffFcmtoken, department, designation, Role, sequelize } = require('../../models');
+const {
+  StaffRegistration,
+  staffFcmtoken,
+  department,
+  designation,
+  Role,
+  class_master,
+  division_master,
+  sequelize,
+} = require('../../models');
 const generateToken = require('../../utils/generateToken');
 const saveStaffFcmToken = require('../../utils/saveStaffFcmToken');
 const { clearPermissionCache } = require('../../utils/accessPermission');
@@ -276,6 +285,16 @@ const staffDetail = async (req, res) => {
           as: 'designationInfo',
           attributes: ['id', 'designation_name'],
         },
+        {
+          model: class_master,
+          as: 'assignClassInfo',
+          attributes: ['id', 'class_name', 'class_code'],
+        },
+        {
+          model: division_master,
+          as: 'assignDivisionInfo',
+          attributes: ['id', 'division_name', 'division_code'],
+        },
       ],
     });
 
@@ -320,6 +339,8 @@ const staffDetailById = async (req, res) => {
         sr.departmentid,
         sr.designationid,
         sr.userType,
+        sr.assignclass,
+        sr.assigndivision,
         sr.address,
         sr.date_of_join,
         sr.emergency_contact_number,
@@ -327,11 +348,17 @@ const staffDetailById = async (req, res) => {
         sr.staff_sig_photo,
         dp.department_name,
         dg.designation_name,
-        t.title AS title_name
+        t.title AS title_name,
+        cm.class_name,
+        cm.class_code,
+        dm.division_name,
+        dm.division_code
       FROM StaffRegistrations AS sr
       LEFT JOIN departments AS dp ON sr.departmentid = dp.id
       LEFT JOIN designations AS dg ON sr.designationid = dg.id
       LEFT JOIN titles AS t ON sr.title = t.id
+      LEFT JOIN class_masters AS cm ON sr.assignclass = cm.id
+      LEFT JOIN division_masters AS dm ON sr.assigndivision = dm.id
       WHERE sr.id = :id
       LIMIT 1`,
       {
@@ -513,6 +540,16 @@ const allStaff = async (req, res) => {
           as: 'designationInfo',
           attributes: ['id', 'designation_name'],
         },
+        {
+          model: class_master,
+          as: 'assignClassInfo',
+          attributes: ['id', 'class_name', 'class_code'],
+        },
+        {
+          model: division_master,
+          as: 'assignDivisionInfo',
+          attributes: ['id', 'division_name', 'division_code'],
+        },
       ],
       [['id', 'ASC']]
     );
@@ -528,6 +565,77 @@ const allStaff = async (req, res) => {
       success: false,
       message: 'Server error',
       error: error.message
+    });
+  }
+};
+
+const assignClassAndDivision = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { classid, divisionid } = req.body;
+
+    const staff = await StaffRegistration.findByPk(id);
+    if (!staff) {
+      return res.status(404).json({
+        success: false,
+        message: 'Staff not found',
+      });
+    }
+
+    const updates = {};
+
+    if (classid !== undefined) {
+      if (classid === null || classid === '' || classid === 'null') {
+        updates.assignclass = null;
+      } else {
+        const assignclass = Number(classid);
+        if (!Number.isInteger(assignclass)) {
+          return res.status(400).json({ success: false, message: 'classid must be a numeric id' });
+        }
+        const classRow = await class_master.findByPk(assignclass, { attributes: ['id'] });
+        if (!classRow) {
+          return res.status(400).json({ success: false, message: 'Class not found' });
+        }
+        updates.assignclass = assignclass;
+      }
+    }
+
+    if (divisionid !== undefined) {
+      if (divisionid === null || divisionid === '' || divisionid === 'null') {
+        updates.assigndivision = null;
+      } else {
+        const assigndivision = Number(divisionid);
+        if (!Number.isInteger(assigndivision)) {
+          return res.status(400).json({ success: false, message: 'divisionid must be a numeric id' });
+        }
+        const divisionRow = await division_master.findByPk(assigndivision, { attributes: ['id'] });
+        if (!divisionRow) {
+          return res.status(400).json({ success: false, message: 'Division not found' });
+        }
+        updates.assigndivision = assigndivision;
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'classid or divisionid is required',
+      });
+    }
+
+    await staff.update(updates);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Class and division assigned successfully',
+      data: toPublicStaff(staff),
+    });
+  } catch (error) {
+    console.error(error);
+    return res.status(500).json({
+      success: false,
+      message: 'Server error',
+      error: error.message,
     });
   }
 };
@@ -625,4 +733,14 @@ const staffExcelDownload = async (req, res) => {
 };
 
 
-module.exports = { registration, login, logout, staffDetail, staffDetailById, editStaff, allStaff, staffExcelDownload };
+module.exports = {
+  registration,
+  login,
+  logout,
+  staffDetail,
+  staffDetailById,
+  editStaff,
+  allStaff,
+  assignClassAndDivision,
+  staffExcelDownload,
+};

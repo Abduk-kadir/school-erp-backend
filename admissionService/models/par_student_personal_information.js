@@ -67,6 +67,7 @@ module.exports = (sequelize, DataTypes) => {
     mother_tongue:DataTypes.STRING,
     adharno:DataTypes.STRING,
     apparid:DataTypes.STRING,
+    grno:DataTypes.BIGINT,
     photo_url: DataTypes.STRING,
     admission_date:DataTypes.DATEONLY,
   }, {
