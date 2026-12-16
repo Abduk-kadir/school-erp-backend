@@ -371,8 +371,7 @@ const exportAllStudentData = asyncHandler(async (req, res) => {
     // Build query with joins
     const query = `
       SELECT 
-        p.reg_no,
-        ${selectClause}
+        p.reg_no${selectClause ? `, ${selectClause}` : ''}
       FROM \`${par_student_personal_information.getTableName()}\` p
       LEFT JOIN \`${par_parentparticular.getTableName()}\` parent ON parent.reg_no = p.reg_no
       LEFT JOIN class_masters cm ON cm.id = p.class

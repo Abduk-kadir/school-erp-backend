@@ -479,13 +479,19 @@ const inOutAttendanceController = {
     const recordsTotal = Number(countRows[0]?.total ?? 0);
     const recordsFiltered = recordsTotal;
 
+    const normalizedData = data.map((row) => ({
+      ...row,
+      in_time: row.in_time === '00:00:00' ? null : row.in_time,
+      out_time: row.out_time === '00:00:00' ? null : row.out_time,
+    }));
+
     return res.status(200).json({
       success: true,
       draw,
       recordsTotal,
       recordsFiltered,
-      count: data.length,
-      data,
+      count: normalizedData.length,
+      data: normalizedData,
     });
   }),
 
@@ -574,7 +580,7 @@ const inOutAttendanceController = {
     };
     const formatTime = (v) => {
       if (!v) return '-';
-      if (v === '00:00:00') return cell(v);
+      if (v === '00:00:00') return '-';
       const [h, m] = String(v).split(':').map(Number);
       return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
     };
@@ -682,7 +688,7 @@ const inOutAttendanceController = {
     };
     const formatTime = (v) => {
       if (!v) return '-';
-      if (v === '00:00:00') return cell(v);
+      if (v === '00:00:00') return '-';
       const [h, m] = String(v).split(':').map(Number);
       return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
     };
