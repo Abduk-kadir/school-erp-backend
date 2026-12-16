@@ -228,7 +228,7 @@ async function upsertAttendanceAndCollectNotify2(punch, student) {
       reg_no: student.reg_no,
       attendance_date: attendanceDate,
       in_time: punchTime,
-      out_time: '00:00:00',
+      out_time: null,
       machine_id: machineId,
     });
     return { notifyJobs, punchedAt };
@@ -293,7 +293,7 @@ async function upsertAttendanceAndCollectNotify2forStaff(punch, staff) {
       staff_id: staff.id,
       attendance_date: attendanceDate,
       in_time: punchTime,
-      out_time: '00:00:00',
+      out_time: null,
       machine_id: machineId,
     });
     return { notifyJobs, punchedAt };

@@ -132,14 +132,24 @@ const STAFF_DETAIL_COLUMNS = ['Staff Id', 'Name', 'Department', 'Designation', '
 
 function staffDetailReportCells(row) {
   const cell = (v) => (v == null ? '' : String(v));
+  const formatDate = (v) => {
+    if (!v) return '-';
+    const [y, m, d] = String(v).slice(0, 10).split('-');
+    return `${d}/${m}/${y}`;
+  };
+  const formatTime = (v) => {
+    if (!v || v === '00:00:00') return '-';
+    const [h, m] = String(v).split(':').map(Number);
+    return `${String(h % 12 || 12).padStart(2, '0')}:${String(m).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+  };
   return [
     cell(row.staff_id),
     cell(row.name),
     cell(row.department),
     cell(row.designation),
-    cell(row.date),
-    cell(row.in_time),
-    cell(row.out_time),
+    formatDate(row.date),
+    formatTime(row.in_time),
+    formatTime(row.out_time),
   ];
 }
 
