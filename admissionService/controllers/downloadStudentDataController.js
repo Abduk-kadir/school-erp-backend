@@ -301,6 +301,8 @@ let importStudentData = asyncHandler(async (req, res) => {
 const exportAllStudentData = asyncHandler(async (req, res) => {
     // Get selected columns from request body
     let {
+        class_id = '',
+        division_id = '',
         "Personal Infromation": personal = {},
         "Parent Particulars": parentPar = {},
         "Educational Details": edudetail = {},
@@ -355,6 +357,16 @@ const exportAllStudentData = asyncHandler(async (req, res) => {
 
     console.log("Select clause:", selectClause);
 
+    const whereParts = [];
+    const replacements = {};
+    if (class_id !== undefined && class_id !== '') {
+        whereParts.push('p.class = :class_id');
+        replacements.class_id = parseInt(class_id, 10);
+    }
+    if (division_id !== undefined && division_id !== '') {
+        whereParts.push('p.division = :division_id');
+        replacements.division_id = parseInt(division_id, 10);
+    }
 
     // Build query with joins
     const query = `
@@ -373,11 +385,13 @@ const exportAllStudentData = asyncHandler(async (req, res) => {
       LEFT JOIN \`${par_other_information.getTableName()}\` other ON other.reg_no = p.reg_no
       LEFT JOIN student_declarations decl ON decl.reg_no = p.reg_no
       LEFT JOIN \`${par_student_transport.getTableName()}\` trans ON trans.reg_no = p.reg_no
+      ${whereParts.length ? `WHERE ${whereParts.join(' AND ')}` : ''}
     `;
 
     console.log("Query:", query);
 
     const results = await sequelize.query(query, {
+        replacements,
         type: sequelize.QueryTypes.SELECT
     });
 
@@ -436,8 +450,30 @@ const exportAllStudentData = asyncHandler(async (req, res) => {
 
     worksheet.views = [{ state: 'frozen', ySplit: 1 }];
 
+    const sanitizeName = (value) =>
+        String(value)
+            .trim()
+            .replace(/[^\w\-]+/g, '_')
+            .replace(/_+/g, '_')
+            .replace(/^_|_$/g, '');
+
+    let fileName = 'All_Students';
+    if (class_id !== undefined && class_id !== '') {
+        const classRow = await class_master.findByPk(parseInt(class_id, 10), {
+            attributes: ['class_name'],
+        });
+        fileName += `_Class_${sanitizeName(classRow?.class_name || class_id)}`;
+    }
+    if (division_id !== undefined && division_id !== '') {
+        const divisionRow = await division_master.findByPk(parseInt(division_id, 10), {
+            attributes: ['division_name'],
+        });
+        fileName += `_Division_${sanitizeName(divisionRow?.division_name || division_id)}`;
+    }
+    fileName += '.xlsx';
+
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', 'attachment; filename=All_Students_Selected_Columns.xlsx');
+    res.setHeader('Content-Disposition', `attachment; filename=${fileName}`);
 
     await workbook.xlsx.write(res);
 
