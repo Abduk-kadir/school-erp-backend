@@ -245,15 +245,27 @@ const ParmanentPersonalInformation = {
   getAllByEmailAndPassword: asyncHandler(async (req, res) => {
     const email = req.params.email ?? req.params.Email;
     const password = req.params.password ?? req.body?.password;
+
+    if (!email || !password) {
+      return res.status(400).json({ message: 'email and password are required', success: false });
+    }
+
+    // Same "email" param may hold an email or a mobile number
+    const loginId = String(email).trim();
+    const isMobile = /^[+\d][\d\s-]{6,}$/.test(loginId) && !loginId.includes('@');
+    const identityWhere = isMobile
+      ? { contact_number: loginId.replace(/[\s-]/g, '') }
+      : { email: loginId };
+
     const existing = await par_student_personal_information.findOne({
-      where: { email, password },
+      where: { ...identityWhere, password },
     });
     if (!existing) {
       return res.status(404).json({ message: 'envalid credential', success: false });
     }
 
     const data = await par_student_personal_information.findAll({
-      where: { email, password },
+      where: { ...identityWhere, password },
       raw: true,
     });
 
