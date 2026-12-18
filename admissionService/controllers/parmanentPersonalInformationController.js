@@ -32,8 +32,12 @@ const ParmanentPersonalInformation = {
     if (!data) return res.status(404).json({ message: 'email or password is not correct' });
 
     if (fcmToken) {
+      // Fan out by how they logged in: mobile → contact_number, else → email
+      const siblingWhere = isMobile
+        ? { contact_number: data.contact_number }
+        : { email: data.email };
       const siblings = await par_student_personal_information.findAll({
-        where: data.email ? { email: data.email } : { contact_number: data.contact_number },
+        where: siblingWhere,
         attributes: ['id'],
         raw: true,
       });
@@ -54,8 +58,15 @@ const ParmanentPersonalInformation = {
       });
     }
 
-    let parentEmail = email;
-    if (!parentEmail) {
+    // Same "email" field may hold email or mobile — resolve siblings the same way as login
+    let siblingWhere = null;
+    if (email) {
+      const loginId = String(email).trim();
+      const isMobile = /^[+\d][\d\s-]{6,}$/.test(loginId) && !loginId.includes('@');
+      siblingWhere = isMobile
+        ? { contact_number: loginId.replace(/[\s-]/g, '') }
+        : { email: loginId };
+    } else {
       const tokenRow = await studentFcmtoken.findOne({
         where: { token: fcmToken },
         raw: true,
@@ -63,15 +74,16 @@ const ParmanentPersonalInformation = {
       if (tokenRow) {
         const student = await par_student_personal_information.findByPk(
           tokenRow.studentid,
-          { attributes: ['email'], raw: true }
+          { attributes: ['email', 'contact_number'], raw: true }
         );
-        parentEmail = student?.email;
+        if (student?.email) siblingWhere = { email: student.email };
+        else if (student?.contact_number) siblingWhere = { contact_number: student.contact_number };
       }
     }
 
-    if (parentEmail) {
+    if (siblingWhere) {
       const siblings = await par_student_personal_information.findAll({
-        where: { email: parentEmail },
+        where: siblingWhere,
         attributes: ['id'],
         raw: true,
       });

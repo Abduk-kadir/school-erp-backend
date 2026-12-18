@@ -224,56 +224,102 @@ const studentnotificationController = {
     const draw = parseInt(req.query.draw) || 1;
     const start = parseInt(req.query.start) || 0;
     const length = parseInt(req.query.length) || 10;
-    const fromDate = req.query['filter[fromDate]'] || '';
-    const toDate = req.query['filter[toDate]'] || '';
-    const className = req.query['filter[className]'] || '';
-    const division = req.query['filter[divisionId]'] || '';
-    const batch = req.query['filter[batchId]'] || '';
+    const filter = req.query.filter || {};
+    const fromDate =
+      req.query['filter[fromDate]'] || filter.fromDate || '';
+    const toDate = req.query['filter[toDate]'] || filter.toDate || '';
+    const className =
+      req.query['filter[className]'] ||
+      req.query['filter[classId]'] ||
+      filter.className ||
+      filter.classId ||
+      '';
+    const division =
+      req.query['filter[divisionId]'] ||
+      req.query['filter[division]'] ||
+      filter.divisionId ||
+      filter.division ||
+      '';
+    const batch =
+      req.query['filter[batchId]'] ||
+      req.query['filter[batch]'] ||
+      filter.batchId ||
+      filter.batch ||
+      '';
 
     const whereClause = [];
+    const replacements = { start, length };
+
     if (fromDate && toDate) {
-      whereClause.push(
-        `DATE(sn.\`createdAt\`) BETWEEN '${fromDate}' AND '${toDate}'`
-      );
+      whereClause.push('DATE(sn.createdAt) BETWEEN :fromDate AND :toDate');
+      replacements.fromDate = fromDate;
+      replacements.toDate = toDate;
     } else if (fromDate) {
-      whereClause.push(`DATE(sn.\`createdAt\`) >= '${fromDate}'`);
+      whereClause.push('DATE(sn.createdAt) >= :fromDate');
+      replacements.fromDate = fromDate;
     } else if (toDate) {
-      whereClause.push(`DATE(sn.\`createdAt\`) <= '${toDate}'`);
+      whereClause.push('DATE(sn.createdAt) <= :toDate');
+      replacements.toDate = toDate;
     }
     if (className) {
-      whereClause.push(`sn.\`class\` = ${className}`);
+      whereClause.push('sn.class = :className');
+      replacements.className = Number(className);
     }
     if (division) {
-      whereClause.push(`sn.\`division\` = ${division}`);
+      whereClause.push('sn.division = :division');
+      replacements.division = Number(division);
     }
     if (batch) {
-      whereClause.push(`sn.\`batch\` = ${batch}`);
+      whereClause.push('sn.batch = :batch');
+      replacements.batch = Number(batch);
     }
     const whereSql = whereClause.length
-      ? ` where ${whereClause.join(' and ')}`
+      ? ` WHERE ${whereClause.join(' AND ')}`
       : '';
 
-    const fromJoins = `from student_notifications as sn
-   join batches as bt on sn.batch=bt.id
-   join division_masters as dv on sn.division= dv.id
-   join class_masters as cm on sn.class = cm.id
-   left join StaffRegistrations as sf on sn.staffid = sf.id`;
+    const fromJoins = `FROM student_notifications AS sn
+      JOIN batches AS bt ON sn.batch = bt.id
+      JOIN division_masters AS dv ON sn.division = dv.id
+      JOIN class_masters AS cm ON sn.class = cm.id
+      LEFT JOIN StaffRegistrations AS sf ON sn.staffid = sf.id`;
 
-    const query = `select sn.*, bt.batch_name, cm.class_name, dv.division_name, CONCAT_WS(' ', sf.surname, sf.firstname) as staff_name ${fromJoins}
-   ${whereSql}
-   order by sn.createdAt desc
-   LIMIT ${length} OFFSET ${start}`;
+    const query = `
+      SELECT
+        sn.id,
+        sn.class,
+        sn.batch,
+        sn.division,
+        sn.staffid,
+        sn.message,
+        sn.document_url,
+        sn.createdAt,
+        sn.updatedAt,
+        DATE_FORMAT(sn.createdAt, '%Y-%m-%d') AS date,
+        bt.batch_name,
+        cm.class_name,
+        dv.division_name,
+        CONCAT_WS(' ', sf.surname, sf.firstname) AS staff_name
+      ${fromJoins}
+      ${whereSql}
+      ORDER BY sn.createdAt DESC
+      LIMIT :length OFFSET :start`;
+
+    const countReplacements = { ...replacements };
+    delete countReplacements.length;
+    delete countReplacements.start;
 
     const [[totalRow], [filteredRow], result] = await Promise.all([
-      sequelize.query(`select COUNT(*) as total ${fromJoins}`, {
+      sequelize.query(`SELECT COUNT(*) AS total ${fromJoins}`, {
         type: QueryTypes.SELECT,
         raw: true,
       }),
-      sequelize.query(`select COUNT(*) as total ${fromJoins} ${whereSql}`, {
+      sequelize.query(`SELECT COUNT(*) AS total ${fromJoins}${whereSql}`, {
+        replacements: countReplacements,
         type: QueryTypes.SELECT,
         raw: true,
       }),
       sequelize.query(query, {
+        replacements,
         type: QueryTypes.SELECT,
         raw: true,
       }),
