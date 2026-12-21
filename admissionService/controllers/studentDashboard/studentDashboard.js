@@ -8,6 +8,7 @@ const {
   timetable,
   holidarmaster,
   eventmaster,
+  preodictest,
   par_student_personal_information,
   ProgramSubject,
 } = require('../../models');
@@ -49,6 +50,7 @@ const studentDashboard = {
       assignmentstat,
       eventstat,
       timetablestat,
+      preodicteststat,
     ] = await Promise.all([
       diary.count({ where: subjectWhere }),
       studentnotification.count({ where: classDivWhere }),
@@ -57,6 +59,7 @@ const studentDashboard = {
       assignment.count({ where: subjectWhere }),
       eventmaster.count({ where: classDivWhere }),
       timetable.count({ where: classDivWhere }),
+      preodictest.count({ where: subjectWhere }),
     ]);
 
     return res.status(200).json({
@@ -69,6 +72,7 @@ const studentDashboard = {
         assignmentstat,
         eventstat,
         timetablestat,
+        preodicteststat,
       },
     });
   }),
