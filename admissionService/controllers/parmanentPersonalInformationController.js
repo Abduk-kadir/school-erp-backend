@@ -50,7 +50,6 @@ const ParmanentPersonalInformation = {
 
   logout: asyncHandler(async (req, res) => {
     const fcmToken = req.body.fcmToken ?? req.body.device_token;
-    const email = req.body.email;
     if (!fcmToken) {
       return res.status(400).json({
         success: false,
@@ -58,44 +57,8 @@ const ParmanentPersonalInformation = {
       });
     }
 
-    // Same "email" field may hold email or mobile — resolve siblings the same way as login
-    let siblingWhere = null;
-    if (email) {
-      const loginId = String(email).trim();
-      const isMobile = /^[+\d][\d\s-]{6,}$/.test(loginId) && !loginId.includes('@');
-      siblingWhere = isMobile
-        ? { contact_number: loginId.replace(/[\s-]/g, '') }
-        : { email: loginId };
-    } else {
-      const tokenRow = await studentFcmtoken.findOne({
-        where: { token: fcmToken },
-        raw: true,
-      });
-      if (tokenRow) {
-        const student = await par_student_personal_information.findByPk(
-          tokenRow.studentid,
-          { attributes: ['email', 'contact_number'], raw: true }
-        );
-        if (student?.email) siblingWhere = { email: student.email };
-        else if (student?.contact_number) siblingWhere = { contact_number: student.contact_number };
-      }
-    }
-
-    if (siblingWhere) {
-      const siblings = await par_student_personal_information.findAll({
-        where: siblingWhere,
-        attributes: ['id'],
-        raw: true,
-      });
-      const siblingIds = siblings.map((s) => s.id);
-      if (siblingIds.length) {
-        await studentFcmtoken.destroy({
-          where: { studentid: siblingIds, token: fcmToken },
-        });
-      }
-    } else {
-      await studentFcmtoken.destroy({ where: { token: fcmToken } });
-    }
+    // Login saves this device token on every sibling — drop all rows for it
+    await studentFcmtoken.destroy({ where: { token: fcmToken } });
 
     return res.status(200).json({
       success: true,
