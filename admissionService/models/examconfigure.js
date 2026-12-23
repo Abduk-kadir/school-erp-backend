@@ -65,6 +65,11 @@ module.exports = (sequelize, DataTypes) => {
         allowNull: false,
         defaultValue: true,
       },
+      is_shown_only_grade: {
+        type: DataTypes.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
       formative_total: DataTypes.INTEGER,
       formative_passing: DataTypes.INTEGER,
       formative_ratio: DataTypes.DECIMAL(8, 2),

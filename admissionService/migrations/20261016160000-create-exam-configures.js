@@ -60,6 +60,11 @@ module.exports = {
         allowNull: false,
         defaultValue: true,
       },
+      is_shown_only_grade: {
+        type: Sequelize.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      },
       formative_total: {
         type: Sequelize.INTEGER,
         allowNull: true,

@@ -70,6 +70,12 @@ module.exports = (sequelize, DataTypes) => {
     grno:DataTypes.BIGINT,
     photo_url: DataTypes.STRING,
     admission_date:DataTypes.DATEONLY,
+    religion: DataTypes.STRING,
+    nationality: DataTypes.STRING,
+    pen_number: DataTypes.STRING,
+    placeofbirth: DataTypes.STRING,
+    name: DataTypes.STRING,
+    subcaste: DataTypes.STRING,
   }, {
     sequelize,
     modelName: 'par_student_personal_information',

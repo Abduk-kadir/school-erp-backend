@@ -86,7 +86,28 @@ const loadSchemeHeads = async (exam_scheme_id, class_id, term_id) => {
   return [...heads.values()];
 };
 
-const getStudentMarksRow = async (exam_scheme_id, studentIds, heads) => {
+// Scholastic subjects for mark tables: exam_configure for this exam/class/term.
+// grade_scale type "descriptor" means co-scholastic — those stay out of the mark table.
+// Row/column order follows exam_configure.sequence (different exams can have different sequences).
+const loadMarkSubjects = async (exam_scheme_id, class_id, term_id) => {
+  return sequelize.query(
+    `SELECT ec.subject_id, s.value AS subject_name, ec.sequence
+     FROM exam_configures ec
+     INNER JOIN Subjects s ON s.id = ec.subject_id
+     INNER JOIN grade_scales gs ON gs.id = ec.grade_scale_id
+     WHERE ec.exam_id = :exam_scheme_id
+       AND ec.class_id = :class_id
+       AND ec.term_id = :term_id
+       AND gs.type <> 'descriptor'
+     ORDER BY ec.sequence ASC, ec.subject_id ASC`,
+    {
+      replacements: { exam_scheme_id, class_id, term_id },
+      type: sequelize.QueryTypes.SELECT,
+    }
+  );
+};
+
+const getStudentMarksRow = async (exam_scheme_id, studentIds, heads, class_id, term_id) => {
   const rowsByStudent = new Map();
   if (!studentIds.length) return rowsByStudent;
 
@@ -95,7 +116,7 @@ const getStudentMarksRow = async (exam_scheme_id, studentIds, heads) => {
       replacements: { exam_scheme_id, studentIds },
       type: sequelize.QueryTypes.SELECT,
     });
-  const [assessmentRows, markRows, headRows, subjectRows] = await Promise.all([
+  const [assessmentRows, markRows, headRows, subjectRows, markSubjects] = await Promise.all([
     select(`SELECT ea.id AS exam_assessment_id, ea.subject_id, s.value AS subject_name, ea.group_id, ea.component_id,
               ac.id AS assessment_component_id, ac.component_id AS sub_component_id
             FROM exam_assessments ea
@@ -114,12 +135,11 @@ const getStudentMarksRow = async (exam_scheme_id, studentIds, heads) => {
               total_obtained, total_grade
             FROM student_subject_results
             WHERE exam_scheme_id = :exam_scheme_id AND student_id IN (:studentIds)`),
+    loadMarkSubjects(exam_scheme_id, class_id, term_id),
   ]);
 
-  const subjects = new Map();
   const assessmentByKey = new Map();
   assessmentRows.forEach((r) => {
-    subjects.set(r.subject_id, r.subject_name);
     const key = `${r.subject_id}|${r.group_id}|${r.component_id}`;
     if (!assessmentByKey.has(key)) assessmentByKey.set(key, { id: r.exam_assessment_id, subs: new Map() });
     if (r.assessment_component_id) {
@@ -138,9 +158,10 @@ const getStudentMarksRow = async (exam_scheme_id, studentIds, heads) => {
 
   studentIds.forEach((studentId) => {
     const rows = [];
-    subjects.forEach((subjectName, subjectId) => {
+    markSubjects.forEach((subject) => {
+      const subjectId = subject.subject_id;
       const subjectResult = subjectResults.get(`${studentId}|${subjectId}`);
-      const row = [{ text: subjectName, style: 'subject' }];
+      const row = [{ text: subject.subject_name, style: 'subject' }];
 
       groups.forEach((group) => {
         group.assessments.forEach((head) => {
@@ -513,19 +534,12 @@ const buildGradeScaleKeyTable = (ranges) => {
   };
 };
 
-const loadSubjectGradesByStudent = async (exam_scheme_id, studentIds) => {
+const loadSubjectGradesByStudent = async (exam_scheme_id, studentIds, class_id, term_id) => {
   const byStudent = new Map();
   if (!studentIds.length) return byStudent;
 
   const [subjects, rows] = await Promise.all([
-    sequelize.query(
-      `SELECT DISTINCT ea.subject_id, s.value AS subject_name
-       FROM exam_assessments ea
-       INNER JOIN Subjects s ON s.id = ea.subject_id
-       WHERE ea.exam_scheme_id = :exam_scheme_id
-       ORDER BY ea.subject_id ASC`,
-      { replacements: { exam_scheme_id }, type: sequelize.QueryTypes.SELECT }
-    ),
+    loadMarkSubjects(exam_scheme_id, class_id, term_id),
     sequelize.query(
       `SELECT student_id, subject_id, total_obtained, total_max, total_grade,
               formative_grade, summative_grade, formative_obtained, summative_obtained,
@@ -915,10 +929,10 @@ const renderResultPdf = async (req, res, variant = 'marks') => {
   const assessments = usesSubjectGrades ? [] : await loadSchemeHeads(exam_scheme_id, class_id, term_id);
   const rowsByStudent = usesSubjectGrades
     ? new Map()
-    : await getStudentMarksRow(exam_scheme_id, students.map((s) => s.id), assessments);
+    : await getStudentMarksRow(exam_scheme_id, students.map((s) => s.id), assessments, class_id, term_id);
   const columnCount = usesSubjectGrades ? 2 : buildMarksHeader(assessments)[0].length;
   const gradewiseByStudent = usesSubjectGrades
-    ? await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id))
+    ? await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id)
     : new Map();
   const coScholasticByStudent = await loadCoScholasticByStudent(exam_scheme_id, division_id);
   const personalityByStudent = await loadPersonalityByStudent(exam_scheme_id);
@@ -1061,7 +1075,9 @@ const legalpapersizedReport = async (req, res) => {
 
   const gradewiseByStudent = await loadSubjectGradesByStudent(
     exam_scheme_id,
-    students.map((s) => s.id)
+    students.map((s) => s.id),
+    class_id,
+    term_id
   );
   const coScholasticByStudent = await loadCoScholasticByStudent(exam_scheme_id, division_id);
   const attendanceByStudent = await loadAttendanceByStudent(exam_scheme_id);
@@ -1165,7 +1181,7 @@ const marksinstituelegalpapersizedreport = async (req, res) => {
     term.findByPk(term_id, { attributes: ['term_name'] }),
     class_master.findByPk(class_id, { attributes: ['class_name'] }),
     division_master.findByPk(division_id, { attributes: ['division_name'] }),
-    loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id)),
+    loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id),
   ]);
 
   const subjectColumns = gradesByStudent.get(students[0].id) || [];
@@ -1342,7 +1358,7 @@ const subjectWiseTopperReport = async (req, res) => {
     term.findByPk(term_id, { attributes: ['term_name'] }),
     class_master.findByPk(class_id, { attributes: ['class_name'] }),
     division_master.findByPk(division_id, { attributes: ['division_name'] }),
-    loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id)),
+    loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id),
   ]);
 
   const subjectOrder = gradesByStudent.get(students[0].id) || [];

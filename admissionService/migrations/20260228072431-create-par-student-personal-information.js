@@ -72,6 +72,24 @@ module.exports = {
         type: Sequelize.STRING
 
       },
+      religion: {
+        type: Sequelize.STRING
+      },
+      nationality: {
+        type: Sequelize.STRING
+      },
+      pen_number: {
+        type: Sequelize.STRING
+      },
+      placeofbirth: {
+        type: Sequelize.STRING
+      },
+      name: {
+        type: Sequelize.STRING
+      },
+      subcaste: {
+        type: Sequelize.STRING
+      },
       createdAt: {
         allowNull: false,
         type: Sequelize.DATE

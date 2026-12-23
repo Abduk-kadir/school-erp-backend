@@ -47,6 +47,7 @@ function readConfigure(body) {
     is_separate_passing: toBoolean(body.is_separate_passing ?? body.issepratepassing, false),
     is_included_in_total: toBoolean(body.is_included_in_total ?? body.isincluded_in_total, true),
     mark_or_grade: toBoolean(body.mark_or_grade ?? body.markorgrade, true),
+    is_shown_only_grade: toBoolean(body.is_shown_only_grade ?? body.isshownonlygrade, false),
     formative_total: toNumberOrNull(body.formative_total),
     formative_passing: toNumberOrNull(body.formative_passing),
     formative_ratio: toNumberOrNull(body.formative_ratio ?? body.formative_radio),
@@ -158,6 +159,8 @@ const examConfigureController = {
       const value = toNumberOrNull(getQueryValue(req.query, field));
       if (value) where[field] = value;
     }
+    const shownOnlyGrade = getQueryValue(req.query, 'is_shown_only_grade');
+    if (shownOnlyGrade !== '') where.is_shown_only_grade = toBoolean(shownOnlyGrade);
 
     const result = await getDataTable(req, exam_configure, [], where, configureInclude);
     res.json(result);
