@@ -91,7 +91,7 @@ const loadSchemeHeads = async (exam_scheme_id, class_id, term_id) => {
 // Row/column order follows exam_configure.sequence (different exams can have different sequences).
 const loadMarkSubjects = async (exam_scheme_id, class_id, term_id) => {
   return sequelize.query(
-    `SELECT ec.subject_id, s.value AS subject_name, ec.sequence
+    `SELECT ec.subject_id, s.value AS subject_name, ec.sequence, ec.is_shown_only_grade, ec.is_included_in_total
      FROM exam_configures ec
      INNER JOIN Subjects s ON s.id = ec.subject_id
      INNER JOIN grade_scales gs ON gs.id = ec.grade_scale_id
@@ -132,7 +132,7 @@ const getStudentMarksRow = async (exam_scheme_id, studentIds, heads, class_id, t
             FROM student_head_results
             WHERE exam_scheme_id = :exam_scheme_id AND student_id IN (:studentIds)`),
     select(`SELECT student_id, subject_id, formative_obtained, formative_grade, summative_obtained, summative_grade,
-              total_obtained, total_grade
+              total_obtained, total_max, total_grade
             FROM student_subject_results
             WHERE exam_scheme_id = :exam_scheme_id AND student_id IN (:studentIds)`),
     loadMarkSubjects(exam_scheme_id, class_id, term_id),
@@ -162,6 +162,8 @@ const getStudentMarksRow = async (exam_scheme_id, studentIds, heads, class_id, t
       const subjectId = subject.subject_id;
       const subjectResult = subjectResults.get(`${studentId}|${subjectId}`);
       const row = [{ text: subject.subject_name, style: 'subject' }];
+      // Grade-only subjects print "-" in every marks cell; grade cells are unchanged
+      const markCell = (v, bold = false) => cell(subject.is_shown_only_grade ? null : v, bold);
 
       groups.forEach((group) => {
         group.assessments.forEach((head) => {
@@ -169,19 +171,39 @@ const getStudentMarksRow = async (exam_scheme_id, studentIds, heads, class_id, t
           const subs = head.components.length ? head.components : [null];
           subs.forEach((sub) => {
             const subId = sub ? assessment?.subs.get(sub.component_id) : 0;
-            row.push(cell(assessment && subId !== undefined ? marks.get(`${studentId}|${assessment.id}|${subId}`) : null));
+            row.push(markCell(assessment && subId !== undefined ? marks.get(`${studentId}|${assessment.id}|${subId}`) : null));
           });
           const headResult = assessment ? headResults.get(`${studentId}|${assessment.id}`) : null;
-          row.push(cell(headResult?.obtained), cell(headResult?.converted));
+          row.push(markCell(headResult?.obtained), markCell(headResult?.converted));
         });
 
         const kind = groupKind(group.name);
-        row.push(cell(kind && subjectResult?.[`${kind}_obtained`], true), cell(kind && subjectResult?.[`${kind}_grade`], true));
+        row.push(markCell(kind && subjectResult?.[`${kind}_obtained`], true), cell(kind && subjectResult?.[`${kind}_grade`], true));
       });
 
-      row.push(cell(subjectResult?.total_obtained, true), cell(subjectResult?.total_grade, true));
+      row.push(markCell(subjectResult?.total_obtained, true), cell(subjectResult?.total_grade, true));
       rows.push(row);
     });
+
+    // GRAND TOTAL / PERCENTAGE: label in the subject column, value in one cell spanning the rest.
+    // Only subjects with exam_configure.is_included_in_total count toward it.
+    const results = markSubjects
+      .filter((s) => s.is_included_in_total)
+      .map((s) => subjectResults.get(`${studentId}|${s.subject_id}`));
+    const obtained = results.reduce((sum, r) => sum + (Number(r?.total_obtained) || 0), 0);
+    const max = results.reduce((sum, r) => sum + (Number(r?.total_max) || 0), 0);
+    const hasTotals = results.some((r) => r?.total_obtained != null) && max > 0;
+    const format = (value) => String(Math.round(Number(value) * 100) / 100);
+    const spanCols = rows.length ? rows[0].length - 1 : 0;
+    const footerRow = (label, value) => [
+      { text: label, style: 'subject' },
+      { text: value, style: 'cell', bold: true, alignment: 'center', colSpan: spanCols },
+      ...Array(Math.max(spanCols - 1, 0)).fill({}),
+    ];
+    if (spanCols > 0) {
+      rows.push(footerRow('GRAND TOTAL', hasTotals ? `${format(obtained)} / ${format(max)}` : '-'));
+      rows.push(footerRow('PERCENTAGE', hasTotals ? `${format((obtained / max) * 100)}%` : '-'));
+    }
     rowsByStudent.set(studentId, rows);
   });
 
@@ -570,6 +592,8 @@ const loadSubjectGradesByStudent = async (exam_scheme_id, studentIds, class_id, 
           summative_max: result?.summative_max == null ? null : Number(result.summative_max),
           obtained: result?.total_obtained == null ? null : Number(result.total_obtained),
           max: result?.total_max == null ? null : Number(result.total_max),
+          is_included_in_total: Boolean(subject.is_included_in_total),
+          is_shown_only_grade: Boolean(subject.is_shown_only_grade),
         };
       })
     );
@@ -577,13 +601,133 @@ const loadSubjectGradesByStudent = async (exam_scheme_id, studentIds, class_id, 
   return byStudent;
 };
 
+// SUBJECT | GRAND TOTAL | TOTAL GRADE, then GRAND TOTAL / PERCENTAGE rows (value spans both columns).
+const buildTotalMarkAndGradeTable = (subjects) => {
+  const list = Array.isArray(subjects) ? subjects : [];
+  const format = (value) => String(Math.round(Number(value) * 100) / 100);
+
+  // Only subjects with exam_configure.is_included_in_total count toward GRAND TOTAL / PERCENTAGE
+  const totalList = list.filter((item) => item.is_included_in_total);
+  const obtained = totalList.reduce((sum, item) => sum + (item.obtained || 0), 0);
+  const max = totalList.reduce((sum, item) => sum + (item.max || 0), 0);
+  const hasTotals = totalList.some((item) => item.obtained != null) && max > 0;
+
+  const header = (text) => ({ text, style: 'tableHeader', fontSize: 9, alignment: 'center' });
+  const cell = (text, extra = {}) => ({ text, style: 'cell', alignment: 'center', ...extra });
+  const subjectCell = (text) => ({ text, style: 'subject' });
+
+  const body = [[header('SUBJECT'), header('GRAND TOTAL'), header('TOTAL GRADE')]];
+  list.forEach((item) =>
+    body.push([
+      subjectCell(item.subject),
+      // Grade-only subjects show "-" instead of marks
+      cell(item.is_shown_only_grade || item.obtained == null ? '-' : format(item.obtained)),
+      cell(item.grade),
+    ])
+  );
+  if (!list.length) body.push([cell('-'), cell('-'), cell('-')]);
+
+  body.push([
+    subjectCell('GRAND TOTAL'),
+    cell(hasTotals ? `${format(obtained)} / ${format(max)}` : '-', { colSpan: 2 }),
+    {},
+  ]);
+  body.push([
+    subjectCell('PERCENTAGE'),
+    cell(hasTotals ? `${format((obtained / max) * 100)}%` : '-', { colSpan: 2 }),
+    {},
+  ]);
+
+  return {
+    table: { headerRows: 1, dontBreakRows: true, widths: ['*', 120, 120], body },
+    layout: {
+      hLineWidth: (i, node) => (i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.4),
+      vLineWidth: () => 0.8,
+      hLineColor: () => '#333',
+      vLineColor: () => '#333',
+      paddingLeft: () => 4,
+      paddingRight: () => 4,
+      paddingTop: () => 3,
+      paddingBottom: () => 3,
+    },
+  };
+};
+
+// SUBJECT | FORMATIVE TOTAL | SUMMATIVE TOTAL | GRAND TOTAL | TOTAL GRADE,
+// then GRAND TOTAL / PERCENTAGE rows (value spans the four value columns).
+const buildFormativeSummativeTotalAndGradeTable = (subjects) => {
+  const list = Array.isArray(subjects) ? subjects : [];
+  const format = (value) => String(Math.round(Number(value) * 100) / 100);
+
+  // Only subjects with exam_configure.is_included_in_total count toward GRAND TOTAL / PERCENTAGE
+  const totalList = list.filter((item) => item.is_included_in_total);
+  const obtained = totalList.reduce((sum, item) => sum + (item.obtained || 0), 0);
+  const max = totalList.reduce((sum, item) => sum + (item.max || 0), 0);
+  const hasTotals = totalList.some((item) => item.obtained != null) && max > 0;
+
+  const header = (text) => ({ text, style: 'tableHeader', fontSize: 9, alignment: 'center' });
+  const cell = (text, extra = {}) => ({ text, style: 'cell', alignment: 'center', ...extra });
+  const subjectCell = (text) => ({ text, style: 'subject' });
+  // Grade-only subjects show "-" instead of marks
+  const markCell = (item, value) => cell(item.is_shown_only_grade || value == null ? '-' : format(value));
+
+  const body = [[
+    header('SUBJECT'),
+    header('FORMATIVE TOTAL'),
+    header('SUMMATIVE TOTAL'),
+    header('GRAND TOTAL'),
+    header('TOTAL GRADE'),
+  ]];
+  list.forEach((item) =>
+    body.push([
+      subjectCell(item.subject),
+      markCell(item, item.formative_obtained),
+      markCell(item, item.summative_obtained),
+      markCell(item, item.obtained),
+      cell(item.grade),
+    ])
+  );
+  if (!list.length) body.push([cell('-'), cell('-'), cell('-'), cell('-'), cell('-')]);
+
+  body.push([
+    subjectCell('GRAND TOTAL'),
+    cell(hasTotals ? `${format(obtained)} / ${format(max)}` : '-', { colSpan: 4 }),
+    {},
+    {},
+    {},
+  ]);
+  body.push([
+    subjectCell('PERCENTAGE'),
+    cell(hasTotals ? `${format((obtained / max) * 100)}%` : '-', { colSpan: 4 }),
+    {},
+    {},
+    {},
+  ]);
+
+  return {
+    table: { headerRows: 1, dontBreakRows: true, widths: ['*', 75, 75, 75, 75], body },
+    layout: {
+      hLineWidth: (i, node) => (i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.4),
+      vLineWidth: () => 0.8,
+      hLineColor: () => '#333',
+      vLineColor: () => '#333',
+      paddingLeft: () => 4,
+      paddingRight: () => 4,
+      paddingTop: () => 3,
+      paddingBottom: () => 3,
+    },
+  };
+};
+
 const buildGradewiseMarksTable = (subjects) => {
   const list = Array.isArray(subjects) ? subjects : [];
   const format = (value) => String(Math.round(Number(value) * 100) / 100);
 
-  const obtained = list.reduce((sum, item) => sum + (item.obtained || 0), 0);
-  const max = list.reduce((sum, item) => sum + (item.max || 0), 0);
-  const hasTotals = list.some((item) => item.obtained != null) && max > 0;
+  // Only subjects with exam_configure.is_included_in_total count toward GRAND TOTAL / PERCENTAGE
+  const totalList = list.filter((item) => item.is_included_in_total);
+  const obtained = totalList.reduce((sum, item) => sum + (item.obtained || 0), 0);
+  const max = totalList.reduce((sum, item) => sum + (item.max || 0), 0);
+  const hasTotals = totalList.some((item) => item.obtained != null) && max > 0;
 
   const header = (text) => ({ text, style: 'tableHeader', fontSize: 9, alignment: 'center' });
   const cell = (text, extra = {}) => ({ text, style: 'cell', alignment: 'center', ...extra });
@@ -906,51 +1050,93 @@ const sendPdf = (res, buffer, filename) => {
   res.end(buffer);
 };
 
-// Shared by generateResultPdf / gradewiseResultPdf / generateFormativeSummativeTotalGradeResultPdf.
-const renderResultPdf = async (req, res, variant = 'marks') => {
-  const isGradewise = variant === 'grade';
-  const isFormativeSummative = variant === 'formative-summative';
-  const usesSubjectGrades = isGradewise || isFormativeSummative;
-  pdfMake.addFonts(Roboto);
-
+// Request validation + students shared by all three A4 progress reports.
+// Returns null after sending the 400/404 response.
+const loadProgressReportBase = async (req, res) => {
   const { exam_scheme_id, class_id, term_id, division_id } = req.body;
   if (!exam_scheme_id || !class_id || !term_id || !division_id) {
-    return res.status(400).json({
+    res.status(400).json({
       success: false,
       message: 'exam_scheme_id, class_id, term_id and division_id are required',
     });
+    return null;
   }
 
   const students = await loadReportStudents(class_id, division_id);
   if (!students.length) {
-    return res.status(404).json({ success: false, message: 'No students found for this class and division' });
+    res.status(404).json({ success: false, message: 'No students found for this class and division' });
+    return null;
   }
 
-  const assessments = usesSubjectGrades ? [] : await loadSchemeHeads(exam_scheme_id, class_id, term_id);
-  const rowsByStudent = usesSubjectGrades
-    ? new Map()
-    : await getStudentMarksRow(exam_scheme_id, students.map((s) => s.id), assessments, class_id, term_id);
-  const columnCount = usesSubjectGrades ? 2 : buildMarksHeader(assessments)[0].length;
-  const gradewiseByStudent = usesSubjectGrades
-    ? await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id)
-    : new Map();
+  return { exam_scheme_id, class_id, term_id, division_id, students };
+};
+
+// Co-scholastic, personality, remarks, attendance and grade key data: same on every A4 progress report.
+const loadProgressReportSections = async ({ exam_scheme_id, class_id, term_id, division_id }) => {
   const coScholasticByStudent = await loadCoScholasticByStudent(exam_scheme_id, division_id);
   const personalityByStudent = await loadPersonalityByStudent(exam_scheme_id);
   const attendanceByStudent = await loadAttendanceByStudent(exam_scheme_id);
   const descriptiveRemarksByStudent = await loadDescriptiveRemarksByStudent(exam_scheme_id);
   const gradeScaleRanges = await loadGradeScaleRanges(exam_scheme_id);
   const coScholasticTitle = await loadCoScholasticTitle(exam_scheme_id, class_id, term_id, division_id);
-  const termInfo = await term.findByPk(term_id, { attributes: ['term_name'] });
-  const termName = termInfo?.term_name || '';
-  // No year on any report; formative-summative also shows the term after the title
-  const reportTitle = isFormativeSummative && termName
-    ? `PROGRESS REPORT - ${termName}`
-    : 'PROGRESS REPORT';
+  return {
+    coScholasticByStudent,
+    personalityByStudent,
+    attendanceByStudent,
+    descriptiveRemarksByStudent,
+    gradeScaleRanges,
+    coScholasticTitle,
+  };
+};
 
-  const pageOrientation = 'portrait';
+const buildProgressReportPages = (students, sections, reportTitle, buildMarksTable) =>
+  students.flatMap((student, index) => [
+    {
+      text: reportTitle,
+      style: 'mainTitle',
+      alignment: 'center',
+      margin: [0, 0, 0, 10],
+      ...(index > 0 ? { pageBreak: 'before' } : {}),
+    },
+    buildStudentInfoTable(student, sections.attendanceByStudent),
+    buildMarksTable(student),
+    buildCoScholasticTable(
+      sections.coScholasticByStudent.get(String(student.reg_no)) || [],
+      sections.coScholasticTitle
+    ),
+    buildPersonalityDevelopmentTable(sections.personalityByStudent.get(String(student.reg_no)) || []),
+    buildDescriptiveRemarksSection(sections.descriptiveRemarksByStudent.get(String(student.reg_no)) || []),
+    buildSignatureSection(),
+    ...[buildGradeScaleKeyTable(sections.gradeScaleRanges)].filter(Boolean),
+  ]);
+
+const sendProgressReport = async (res, content, filename) => {
+  const docDefinition = {
+    pageSize: 'A4',
+    pageOrientation: 'portrait',
+    pageMargins: [36, 144, 36, 36],
+    content,
+    styles: pdfStyles,
+    defaultStyle: { fontSize: 9.5, bold: true },
+  };
+  const buffer = await pdfMake.createPdf(docDefinition).getBuffer();
+  return sendPdf(res, buffer, filename);
+};
+
+// Marks progress report: full head / sub-component marks table per subject.
+const generateResultPdf = async (req, res) => {
+  pdfMake.addFonts(Roboto);
+  const base = await loadProgressReportBase(req, res);
+  if (!base) return;
+  const { exam_scheme_id, class_id, term_id, students } = base;
+
+  const assessments = await loadSchemeHeads(exam_scheme_id, class_id, term_id);
+  const rowsByStudent = await getStudentMarksRow(exam_scheme_id, students.map((s) => s.id), assessments, class_id, term_id);
+  const columnCount = buildMarksHeader(assessments)[0].length;
+  const sections = await loadProgressReportSections(base);
+
   const pageMargins = [36, 144, 36, 36];
-  const pageWidth = pageOrientation === 'portrait' ? 595.28 : 841.89;
-  const contentWidth = pageWidth - pageMargins[0] - pageMargins[2];
+  const contentWidth = 595.28 - pageMargins[0] - pageMargins[2];
 
   const MARKS_SUBJECT_WIDTH = 70;
   const MARKS_CELL_PADDING = 1;
@@ -960,6 +1146,7 @@ const renderResultPdf = async (req, res, variant = 'marks') => {
   rowsByStudent.forEach((rows) =>
     rows.forEach((row) =>
       row.slice(1).forEach((cell) => {
+        if (cell?.colSpan > 1) return;
         longestValue = Math.max(longestValue, String(cell?.text ?? '').length);
       })
     )
@@ -996,63 +1183,97 @@ const renderResultPdf = async (req, res, variant = 'marks') => {
       })
     );
 
-  const studentPages = students.flatMap((student, index) => [
-    {
-      text: reportTitle,
-      style: 'mainTitle',
-      alignment: 'center',
-      margin: [0, 0, 0, 10],
-      ...(index > 0 ? { pageBreak: 'before' } : {}),
+  const content = buildProgressReportPages(students, sections, 'PROGRESS REPORT', (student) => ({
+    table: {
+      headerRows: 3,
+      dontBreakRows: true,
+      widths: [MARKS_SUBJECT_WIDTH, ...Array(columnCount - 1).fill('*')],
+      body: fitMarksBodyFont([
+        ...buildMarksHeader(assessments),
+        ...(rowsByStudent.get(student.id) || []),
+      ]),
     },
-    buildStudentInfoTable(student, attendanceByStudent),
-    isFormativeSummative
-      ? buildFormativeSummativeGradeTable(gradewiseByStudent.get(student.id) || [], gradeScaleRanges)
-      : isGradewise
-        ? buildGradewiseMarksTable(gradewiseByStudent.get(student.id) || [])
-        : {
-            table: {
-              headerRows: 3,
-              dontBreakRows: true,
-              widths: [MARKS_SUBJECT_WIDTH, ...Array(columnCount - 1).fill('*')],
-              body: fitMarksBodyFont([
-                ...buildMarksHeader(assessments),
-                ...(rowsByStudent.get(student.id) || []),
-              ]),
-            },
-            layout: {
-              hLineWidth: (i, node) => (i === 0 || i === 3 || i === node.table.body.length ? 0.8 : 0.4),
-              vLineWidth: () => 0.4,
-              hLineColor: () => '#333',
-              vLineColor: () => '#333',
-              paddingLeft: () => MARKS_CELL_PADDING,
-              paddingRight: () => MARKS_CELL_PADDING,
-              paddingTop: () => 3,
-              paddingBottom: () => 3,
-            },
-          },
-    buildCoScholasticTable(coScholasticByStudent.get(String(student.reg_no)) || [], coScholasticTitle),
-    buildPersonalityDevelopmentTable(personalityByStudent.get(String(student.reg_no)) || []),
-    buildDescriptiveRemarksSection(descriptiveRemarksByStudent.get(String(student.reg_no)) || []),
-    buildSignatureSection(),
-    ...[buildGradeScaleKeyTable(gradeScaleRanges)].filter(Boolean),
-  ]);
+    layout: {
+      hLineWidth: (i, node) => (i === 0 || i === 3 || i === node.table.body.length ? 0.8 : 0.4),
+      vLineWidth: () => 0.4,
+      hLineColor: () => '#333',
+      vLineColor: () => '#333',
+      paddingLeft: () => MARKS_CELL_PADDING,
+      paddingRight: () => MARKS_CELL_PADDING,
+      paddingTop: () => 3,
+      paddingBottom: () => 3,
+    },
+  }));
 
-  const docDefinition = {
-    pageSize: 'A4',
-    pageOrientation,
-    pageMargins,
-    content: [...studentPages],
-    styles: pdfStyles,
-    defaultStyle: { fontSize: 9.5, bold: true },
-  };
+  return sendProgressReport(res, content, 'Progress_Report.pdf');
+};
 
-  const buffer = await pdfMake.createPdf(docDefinition).getBuffer();
-  const filename = isFormativeSummative
-    ? 'Formative_Summative_Grade_Progress_Report.pdf'
-    : isGradewise
-      ? 'Gradewise_Progress_Report.pdf'
-      : 'Progress_Report.pdf';
-  return sendPdf(res, buffer, filename);
+// Total mark + grade progress report: same page as generateResultPdf, but the marks table is only
+// SUBJECT | GRAND TOTAL | TOTAL GRADE with GRAND TOTAL and PERCENTAGE rows.
+const totalMarkAndGradewiseReport = async (req, res) => {
+  pdfMake.addFonts(Roboto);
+  const base = await loadProgressReportBase(req, res);
+  if (!base) return;
+  const { exam_scheme_id, class_id, term_id, students } = base;
+
+  const subjectsByStudent = await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id);
+  const sections = await loadProgressReportSections(base);
+
+  const content = buildProgressReportPages(students, sections, 'PROGRESS REPORT', (student) =>
+    buildTotalMarkAndGradeTable(subjectsByStudent.get(student.id) || [])
+  );
+  return sendProgressReport(res, content, 'Total_Mark_And_Grade_Progress_Report.pdf');
+};
+
+// Same as totalMarkAndGradewiseReport, plus FORMATIVE TOTAL and SUMMATIVE TOTAL columns.
+const formativeSummativeTotalAndGradewiseReport = async (req, res) => {
+  pdfMake.addFonts(Roboto);
+  const base = await loadProgressReportBase(req, res);
+  if (!base) return;
+  const { exam_scheme_id, class_id, term_id, students } = base;
+
+  const subjectsByStudent = await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id);
+  const sections = await loadProgressReportSections(base);
+
+  const content = buildProgressReportPages(students, sections, 'PROGRESS REPORT', (student) =>
+    buildFormativeSummativeTotalAndGradeTable(subjectsByStudent.get(student.id) || [])
+  );
+  return sendProgressReport(res, content, 'Formative_Summative_Total_And_Grade_Progress_Report.pdf');
+};
+
+// Gradewise progress report: SUBJECT | GRADE with GRAND TOTAL and PERCENTAGE rows.
+const gradewiseResultPdf = async (req, res) => {
+  pdfMake.addFonts(Roboto);
+  const base = await loadProgressReportBase(req, res);
+  if (!base) return;
+  const { exam_scheme_id, class_id, term_id, students } = base;
+
+  const gradewiseByStudent = await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id);
+  const sections = await loadProgressReportSections(base);
+
+  const content = buildProgressReportPages(students, sections, 'PROGRESS REPORT', (student) =>
+    buildGradewiseMarksTable(gradewiseByStudent.get(student.id) || [])
+  );
+  return sendProgressReport(res, content, 'Gradewise_Progress_Report.pdf');
+};
+
+// Formative-summative progress report: SUBJECT | FORMATIVE | SUMMATIVE | GRADE with OVERALL GRADE.
+const generateFormativeSummativeTotalGradeResultPdf = async (req, res) => {
+  pdfMake.addFonts(Roboto);
+  const base = await loadProgressReportBase(req, res);
+  if (!base) return;
+  const { exam_scheme_id, class_id, term_id, students } = base;
+
+  const gradewiseByStudent = await loadSubjectGradesByStudent(exam_scheme_id, students.map((s) => s.id), class_id, term_id);
+  const sections = await loadProgressReportSections(base);
+  const termInfo = await term.findByPk(term_id, { attributes: ['term_name'] });
+  const termName = termInfo?.term_name || '';
+  const reportTitle = termName ? `PROGRESS REPORT - ${termName}` : 'PROGRESS REPORT';
+
+  const content = buildProgressReportPages(students, sections, reportTitle, (student) =>
+    buildFormativeSummativeGradeTable(gradewiseByStudent.get(student.id) || [], sections.gradeScaleRanges)
+  );
+  return sendProgressReport(res, content, 'Formative_Summative_Grade_Progress_Report.pdf');
 };
 
 // LEGAL landscape report: two student cards per page, left marks / right co-scholastic + remarks.
@@ -1516,7 +1737,11 @@ const subjectWiseTopperReport = async (req, res) => {
 };
 
 module.exports = {
-  renderResultPdf,
+  generateResultPdf,
+  gradewiseResultPdf,
+  generateFormativeSummativeTotalGradeResultPdf,
+  totalMarkAndGradewiseReport,
+  formativeSummativeTotalAndGradewiseReport,
   legalpapersizedReport,
   marksinstituelegalpapersizedreport,
   subjectWiseTopperReport,

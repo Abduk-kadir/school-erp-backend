@@ -30,7 +30,11 @@ const { buildStudentHeadResults } = require('../../utils/buildStudentHead');
 const ExcelJS = require('exceljs');
 const { where } = require('sequelize');
 const {
-  renderResultPdf,
+  generateResultPdf,
+  gradewiseResultPdf,
+  generateFormativeSummativeTotalGradeResultPdf,
+  totalMarkAndGradewiseReport,
+  formativeSummativeTotalAndGradewiseReport,
   legalpapersizedReport,
   marksinstituelegalpapersizedreport,
   subjectWiseTopperReport,
@@ -190,13 +194,15 @@ const bulkUpdate = async (table, keyCols, valueCols, rows, transaction) => {
 
 const resultMarkEntryListController = {
 
-  generateResultPdf: asyncHandler((req, res) => renderResultPdf(req, res, 'marks')),
+  generateResultPdf: asyncHandler(generateResultPdf),
 
-  gradewiseResultPdf: asyncHandler((req, res) => renderResultPdf(req, res, 'grade')),
+  gradewiseResultPdf: asyncHandler(gradewiseResultPdf),
 
-  generateFormativeSummativeTotalGradeResultPdf: asyncHandler((req, res) =>
-    renderResultPdf(req, res, 'formative-summative')
-  ),
+  generateFormativeSummativeTotalGradeResultPdf: asyncHandler(generateFormativeSummativeTotalGradeResultPdf),
+
+  totalMarkAndGradewiseReport: asyncHandler(totalMarkAndGradewiseReport),
+
+  formativeSummativeTotalAndGradewiseReport: asyncHandler(formativeSummativeTotalAndGradewiseReport),
 
   legalpapersizedReport: asyncHandler(legalpapersizedReport),
 

@@ -15,6 +15,11 @@ router.post(
   '/formative-summative-total-grade-result-pdf',
   resultMarkEntryListController.generateFormativeSummativeTotalGradeResultPdf
 );
+router.post('/total-mark-and-gradewise-report', resultMarkEntryListController.totalMarkAndGradewiseReport);
+router.post(
+  '/formative-summative-total-and-gradewise-report',
+  resultMarkEntryListController.formativeSummativeTotalAndGradewiseReport
+);
 router.post('/legal-paper-sized-report', resultMarkEntryListController.legalpapersizedReport);
 router.post(
   '/marks-institute-legal-paper-sized-report',
