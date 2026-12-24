@@ -204,8 +204,17 @@ let importStudentData = asyncHandler(async (req, res) => {
     try {
         await sequelize.transaction(async (t) => {
             try {
+                const trimLoginValue = (value) => {
+                    if (value == null || value === '') return value;
+                    return String(value).trim();
+                };
                 const created = await par_student_personal_information.bulkCreate(
-                    correctPersonal.map(({ id, reg_no, ...data }) => data),
+                    correctPersonal.map(({ id, reg_no, ...data }) => ({
+                        ...data,
+                        email: trimLoginValue(data.email),
+                        password: trimLoginValue(data.password),
+                        contact_number: trimLoginValue(data.contact_number),
+                    })),
                     { transaction: t }
                 );
 
