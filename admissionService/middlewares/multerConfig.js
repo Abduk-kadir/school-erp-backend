@@ -64,6 +64,7 @@ const STAFF_DOCUMENT_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "staffDocument");
 const CARSOSLIDE_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "carsoslide");
 const OTHERCARSOSLIDE_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "othercarsoslide");
 const STUDENT_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "students/photoandsignature");
+const CAREER_RESUME_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "careerResumes");
 
 
 
@@ -139,6 +140,11 @@ const uploadStudentPhotoAndSignature = createUploader(
   /jpeg|jpg|png/
  
 );
+const uploadCareerResume = createUploader(
+  CAREER_RESUME_UPLOAD_ROOT,
+  /pdf|doc|docx|msword|officedocument/,
+  5 * 1024 * 1024
+);
 
 module.exports = {
   UPLOAD_ROOT,
@@ -154,6 +160,7 @@ module.exports = {
   CARSOSLIDE_UPLOAD_ROOT,
   OTHERCARSOSLIDE_UPLOAD_ROOT,
   STUDENT_UPLOAD_ROOT,
+  CAREER_RESUME_UPLOAD_ROOT,
   uploadInstituteLogo,
   uploadClasswiseInstituteLogo,
   uploadTimetable,
@@ -166,4 +173,5 @@ module.exports = {
   uploadCarsolSlide,
   uploadOtherCarsolSlide,
   uploadStudentPhotoAndSignature,
+  uploadCareerResume,
 };

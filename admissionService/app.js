@@ -120,6 +120,10 @@ const personalityQuestionRoutes = require('./routes/examination/personalityQuest
 const personalityAnswerRoutes = require('./routes/examination/personalityAnswerRoutes');
 const assignPersonalityQuestionToClassRoutes = require('./routes/examination/assignPersonalityQuestionToClassRoutes');
 const assignPersonalityAnswerToStudentRoutes = require('./routes/examination/assignPersonalityAnswerToStudentRoutes');
+const admissionEnquiryRoutes = require('./routes/website/admissionEnquiryRoutes');
+const contactEnquiryRoutes = require('./routes/website/contactEnquiryRoutes');
+const schoolVisitRoutes = require('./routes/website/schoolVisitRoutes');
+const careerApplicationRoutes = require('./routes/website/careerApplicationRoutes');
 
 //start all jobs
  startAllJobs();
@@ -289,6 +293,12 @@ app.use('/api/preodictests', preodictestRoutes);
 app.use('/api/preodictest-mark-entries', preodictestmarkentryRoutes);
 app.use('/api/student-notifications', studentnotificationRoutes);
 app.use('/api/student-dashboard', studentDashboardRoutes);
+//website routes
+app.use('/api/website/admission-enquiries', admissionEnquiryRoutes);
+app.use('/api/website/contact-enquiries', contactEnquiryRoutes);
+app.use('/api/website/school-visits', schoolVisitRoutes);
+app.use('/api/website/career-applications', careerApplicationRoutes);
+
 app.use('/api/classes', classRoutes);
 app.use('/api/class-div-map-masters', classDivMapMasterRoutes);
 app.use('/api/staff-class-maps', staffclassmapRoutes);
