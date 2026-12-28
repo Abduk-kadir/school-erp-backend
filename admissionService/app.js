@@ -124,6 +124,9 @@ const admissionEnquiryRoutes = require('./routes/website/admissionEnquiryRoutes'
 const contactEnquiryRoutes = require('./routes/website/contactEnquiryRoutes');
 const schoolVisitRoutes = require('./routes/website/schoolVisitRoutes');
 const careerApplicationRoutes = require('./routes/website/careerApplicationRoutes');
+const syllabusChapterRoutes = require('./routes/syllabus/chapterRoutes');
+const syllabusTopicRoutes = require('./routes/syllabus/topicRoutes');
+const syllabusLectureRoutes = require('./routes/syllabus/lectureRoutes');
 
 //start all jobs
  startAllJobs();
@@ -298,6 +301,11 @@ app.use('/api/website/admission-enquiries', admissionEnquiryRoutes);
 app.use('/api/website/contact-enquiries', contactEnquiryRoutes);
 app.use('/api/website/school-visits', schoolVisitRoutes);
 app.use('/api/website/career-applications', careerApplicationRoutes);
+
+//syllabus tracking routes
+app.use('/api', syllabusChapterRoutes);
+app.use('/api', syllabusTopicRoutes);
+app.use('/api', syllabusLectureRoutes);
 
 app.use('/api/classes', classRoutes);
 app.use('/api/class-div-map-masters', classDivMapMasterRoutes);
