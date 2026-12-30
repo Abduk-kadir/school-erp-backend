@@ -127,6 +127,17 @@ const careerApplicationRoutes = require('./routes/website/careerApplicationRoute
 const syllabusChapterRoutes = require('./routes/syllabus/chapterRoutes');
 const syllabusTopicRoutes = require('./routes/syllabus/topicRoutes');
 const syllabusLectureRoutes = require('./routes/syllabus/lectureRoutes');
+const visitorRoutes = require('./routes/visitor/visitorRoutes');
+const visitorVisitRoutes = require('./routes/visitor/visitorVisitRoutes');
+const employeeTodoRoutes = require('./routes/employeeTodo/employeeTodoRoutes');
+const employeeTodoCalendarRoutes = require('./routes/employeeTodo/employeeTodoCalendarRoutes');
+const leadFollowupRoutes = require('./routes/leadManagement/leadFollowupRoutes');
+const leadRoutes = require('./routes/leadManagement/leadRoutes');
+const ticketCategoryRoutes = require('./routes/ticketManagement/ticketCategoryRoutes');
+const ticketCategoryAssignmentRoutes = require('./routes/ticketManagement/ticketCategoryAssignmentRoutes');
+const ticketRoutes = require('./routes/ticketManagement/ticketRoutes');
+const studentTicketRoutes = require('./routes/ticketManagement/studentTicketRoutes');
+const feedbackRoutes = require('./routes/feedbackSystem/feedbackRoutes');
 
 //start all jobs
  startAllJobs();
@@ -306,6 +317,25 @@ app.use('/api/website/career-applications', careerApplicationRoutes);
 app.use('/api', syllabusChapterRoutes);
 app.use('/api', syllabusTopicRoutes);
 app.use('/api', syllabusLectureRoutes);
+
+//visitor management routes
+app.use('/api', visitorRoutes);
+app.use('/api', visitorVisitRoutes);
+
+//employee todo routes
+app.use('/api', employeeTodoRoutes);
+app.use('/api', employeeTodoCalendarRoutes);
+
+//lead management routes (follow-ups first so /admin/leads/:id does not shadow them)
+app.use('/api', leadFollowupRoutes);
+app.use('/api', leadRoutes);
+
+//ticket management routes
+app.use('/api', ticketCategoryRoutes);
+app.use('/api', ticketCategoryAssignmentRoutes);
+app.use('/api', ticketRoutes);
+app.use('/api', studentTicketRoutes);
+app.use('/api', feedbackRoutes);
 
 app.use('/api/classes', classRoutes);
 app.use('/api/class-div-map-masters', classDivMapMasterRoutes);

@@ -65,6 +65,8 @@ const CARSOSLIDE_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "carsoslide");
 const OTHERCARSOSLIDE_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "othercarsoslide");
 const STUDENT_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "students/photoandsignature");
 const CAREER_RESUME_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "careerResumes");
+const VISITOR_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "visitors");
+const TICKET_UPLOAD_ROOT = path.join(UPLOAD_ROOT, "tickets");
 
 
 
@@ -145,6 +147,16 @@ const uploadCareerResume = createUploader(
   /pdf|doc|docx|msword|officedocument/,
   5 * 1024 * 1024
 );
+const uploadVisitorPhoto = createUploader(
+  VISITOR_UPLOAD_ROOT,
+  /jpeg|jpg|png|webp/,
+  5 * 1024 * 1024
+);
+const uploadTicketAttachments = createUploader(
+  TICKET_UPLOAD_ROOT,
+  /^(\.(jpe?g|png|pdf|docx?|xlsx?|zip)|image\/(p?jpeg|jpg|x?png)|application\/(pdf|x-pdf|msword|vnd\.ms-excel|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|spreadsheetml\.sheet)|zip|x-zip|x-zip-compressed|zip-compressed|x-compressed|octet-stream))$/,
+  5 * 1024 * 1024
+);
 
 module.exports = {
   UPLOAD_ROOT,
@@ -161,6 +173,8 @@ module.exports = {
   OTHERCARSOSLIDE_UPLOAD_ROOT,
   STUDENT_UPLOAD_ROOT,
   CAREER_RESUME_UPLOAD_ROOT,
+  VISITOR_UPLOAD_ROOT,
+  TICKET_UPLOAD_ROOT,
   uploadInstituteLogo,
   uploadClasswiseInstituteLogo,
   uploadTimetable,
@@ -174,4 +188,6 @@ module.exports = {
   uploadOtherCarsolSlide,
   uploadStudentPhotoAndSignature,
   uploadCareerResume,
+  uploadVisitorPhoto,
+  uploadTicketAttachments,
 };
