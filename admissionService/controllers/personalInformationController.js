@@ -2,16 +2,24 @@ const { raw } = require('express');
 const {PersonalInformation,institute,sequelize} = require('../models'); // adjust path if needed
 const generateToken=require('../utils/generateToken')
 const { Op } = require("sequelize");
+const { normalizePersonalLookupFields } = require('../utils/personalInformationLookup');
 
 const createPersonalInformation = async (req, res) => {
   console.log('create personal information is called');
 
   try {
-    const data = req.body;
+    const incoming = req.body;
 
-    if (Object.keys(data).length === 0) {
+    if (Object.keys(incoming).length === 0) {
       return res.status(400).json({ success: false, message: 'No data provided' });
     }
+
+    const normalized = await normalizePersonalLookupFields(incoming);
+    if (normalized.error) {
+      return res.status(400).json({ success: false, message: normalized.error });
+    }
+
+    const data = normalized.data;
 
     // Add timestamps manually (MySQL-friendly)
     const now = new Date();           // or use Sequelize.fn('NOW') if you prefer
@@ -188,16 +196,24 @@ const bulkUpdatePersonalInformation = async (req, res) => {
     const { records } = req.body;
 
     if (!Array.isArray(records) || records.length === 0) {
+      await transaction.rollback();
       return res.status(400).json({ success: false, message: 'records array is required and must not be empty' });
     }
 
     let updatedCount = 0;
 
     for (const record of records) {
-      const { reg_no, ...updateData } = record;
+      const { reg_no, ...rawUpdateData } = record;
 
       if (!reg_no) continue;
 
+      const normalized = await normalizePersonalLookupFields(rawUpdateData);
+      if (normalized.error) {
+        await transaction.rollback();
+        return res.status(400).json({ success: false, message: normalized.error });
+      }
+
+      const updateData = normalized.data;
       const columns = Object.keys(updateData);
       if (columns.length === 0) continue;
 
@@ -239,12 +255,18 @@ const bulkUpdatePersonalInformation = async (req, res) => {
 
 const updatePersonalInformation = async (req, res) => {
   try {
-    const { reg_no, ...updateData } = req.body; // Destructure: reg_no separate, rest are fields to update
+    const { reg_no, ...rawUpdateData } = req.body; // Destructure: reg_no separate, rest are fields to update
 
     if (!reg_no) {
       return res.status(400).json({ success: false, message: 'reg_no is required' });
     }
 
+    const normalized = await normalizePersonalLookupFields(rawUpdateData);
+    if (normalized.error) {
+      return res.status(400).json({ success: false, message: normalized.error });
+    }
+
+    const updateData = normalized.data;
     const columns = Object.keys(updateData);
     if (columns.length === 0) {
       return res.status(400).json({ success: false, message: 'No fields to update provided' });

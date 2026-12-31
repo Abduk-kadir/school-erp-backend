@@ -5,7 +5,10 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class gender extends Model {
     static associate(models) {
-      // associations here if needed later
+      gender.hasMany(models.PersonalInformation, {
+        foreignKey: 'gender',
+        as: 'personalInformations',
+      });
     }
   }
 

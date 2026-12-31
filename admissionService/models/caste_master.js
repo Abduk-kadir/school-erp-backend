@@ -10,7 +10,10 @@ module.exports = (sequelize, DataTypes) => {
      * The `models/index` file will call this method automatically.
      */
     static associate(models) {
-      // define association here
+      caste_master.hasMany(models.PersonalInformation, {
+        foreignKey: 'cast',
+        as: 'personalInformations',
+      });
     }
   }
   caste_master.init({

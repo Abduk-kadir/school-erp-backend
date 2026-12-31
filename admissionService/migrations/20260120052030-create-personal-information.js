@@ -34,7 +34,14 @@ module.exports = {
         type: Sequelize.STRING
       },
       cast:{
-        type:Sequelize.INTEGER
+        type:Sequelize.INTEGER,
+        allowNull: true,
+        references: {
+          model: 'caste_masters',
+          key: 'id',
+        },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
       },
       groupid:{
         type:Sequelize.INTEGER,
@@ -60,10 +67,24 @@ module.exports = {
         type: Sequelize.DATE
       },
       student_type:{
-        type:Sequelize.INTEGER
+        type:Sequelize.INTEGER,
+        allowNull: true,
+        references: {
+          model: 'studenttypes',
+          key: 'id',
+        },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
       },
       gender:{
-        type:Sequelize.INTEGER
+        type:Sequelize.INTEGER,
+        allowNull: true,
+        references: {
+          model: 'genders',
+          key: 'id',
+        },
+        onUpdate: 'CASCADE',
+        onDelete: 'SET NULL',
       },
       updatedAt: {
         allowNull: false,

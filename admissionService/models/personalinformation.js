@@ -36,6 +36,14 @@ module.exports = (sequelize, DataTypes) => {
         foreignKey: 'student_type',
         as: 'studenttypeInfo',
       });
+      PersonalInformation.belongsTo(models.gender, {
+        foreignKey: 'gender',
+        as: 'genderInfo',
+      });
+      PersonalInformation.belongsTo(models.caste_master, {
+        foreignKey: 'cast',
+        as: 'castInfo',
+      });
     }
   }
   PersonalInformation.init({
