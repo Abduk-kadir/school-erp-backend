@@ -138,6 +138,8 @@ const ticketCategoryAssignmentRoutes = require('./routes/ticketManagement/ticket
 const ticketRoutes = require('./routes/ticketManagement/ticketRoutes');
 const studentTicketRoutes = require('./routes/ticketManagement/studentTicketRoutes');
 const feedbackRoutes = require('./routes/feedbackSystem/feedbackRoutes');
+const admissionFormSettingRoutes = require('./routes/formsetting/admissionFormSettingRoutes');
+const formInstructionRoutes = require('./routes/formsetting/formInstructionRoutes');
 
 //start all jobs
  startAllJobs();
@@ -336,6 +338,8 @@ app.use('/api', ticketCategoryAssignmentRoutes);
 app.use('/api', ticketRoutes);
 app.use('/api', studentTicketRoutes);
 app.use('/api', feedbackRoutes);
+app.use('/api/admission-form-settings', admissionFormSettingRoutes);
+app.use('/api/form-instructions', formInstructionRoutes);
 
 app.use('/api/classes', classRoutes);
 app.use('/api/class-div-map-masters', classDivMapMasterRoutes);
